@@ -1,0 +1,10 @@
+const C=require('./core.js');const fs=require('fs');
+const sr=48000;const notes=[[49,5],[1,-12],[64,-8],[37,3]];const dur=2.5;
+const B=C.buildB({});const N=Math.round(sr*dur*notes.length);const s=new Float32Array(N);
+notes.forEach(([k,off],idx)=>{const f1=C.etFreq(k,440)*Math.pow(2,(C.computeCurve(B,{})[k]+off)/1200);const Bv=B[k]*1.2;
+ for(let n=1;n<=14;n++){const f=f1*C.partialRatio(Bv,n);if(f>9000)break;const amp=0.25*((k<20&&n<2)?0.05:1/n);
+  for(let i=0;i<sr*dur;i++){s[idx*sr*dur+i]+=amp*Math.sin(2*Math.PI*f*i/sr)*Math.exp(-i/sr*0.8);}}});
+for(let i=0;i<N;i++)s[i]+=0.002*(Math.random()-0.5);
+const b=Buffer.alloc(44+N*2);b.write('RIFF',0);b.writeUInt32LE(36+N*2,4);b.write('WAVE',8);b.write('fmt ',12);b.writeUInt32LE(16,16);b.writeUInt16LE(1,20);b.writeUInt16LE(1,22);b.writeUInt32LE(sr,24);b.writeUInt32LE(sr*2,28);b.writeUInt16LE(2,32);b.writeUInt16LE(16,34);b.write('data',36);b.writeUInt32LE(N*2,40);
+for(let i=0;i<N;i++)b.writeInt16LE(Math.max(-32767,Math.min(32767,Math.round(s[i]*32767))),44+i*2);
+fs.writeFileSync('test.wav',b);console.log('ok');
