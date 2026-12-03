@@ -478,7 +478,7 @@ function orderList(){const L=[];if(st.order==='chrom'){for(let k=1;k<=88;k++)L.p
   else{for(let k=33;k<=45;k++)L.push(k);for(let k=46;k<=88;k++)L.push(k);for(let k=32;k>=1;k--)L.push(k);}return L;}
 function step(d){const L=orderList();const i=L.indexOf(cur);setKey(L[Math.max(0,Math.min(L.length-1,i+d))]);}
 function setKey(k){if(k===cur)return;cur=k;
-  if(st.curveMode==='adjust'&&Object.keys(st.learned).length){mergeLearned();recompute();renderLearn();}
+  if(st.curveMode==='adjust'&&Object.keys(st.learned).length){mergeLearned();recompute();renderLearn();renderSamples();persist();}
   resetNoteState();updateNote();}
 function updateNote(){
   $('noteName').innerHTML=nameHTML(cur);
@@ -671,7 +671,7 @@ function playTone(){
   ac.resume&&ac.resume();const f1=dev(tF1[cur]),g=ac.createGain();g.gain.value=0;g.connect(ac.destination);const osc=[];
   for(let n=1;n<=6;n++){const f=f1*partialRatio(Bs[cur],n);if(f>ac.sampleRate*0.45)break;const o=ac.createOscillator(),gg=ac.createGain();o.frequency.value=f;gg.gain.value=0.18/n;o.connect(gg);gg.connect(g);o.start();osc.push(o);}
   g.gain.setTargetAtTime(0.5,ac.currentTime,0.03);toneNodes={g,osc,ac};}
-let svT=null;function saveSoon(){clearTimeout(svT);svT=setTimeout(persist,1500);}
+let svT=null;function saveSoon(){if(svT)return;svT=setTimeout(()=>{svT=null;persist();},1500);} // at most every 1.5 s, even while a note keeps sounding
 function renderChips(m){
   const ex=st.excl[cur]||[];
   $('chips').innerHTML=m.partials.map(p=>'<button class="chip '+(p.ok?(Math.abs(p.cents)<=st.tol?'ok':''):'x')+'" data-n="'+p.n+'">P'+p.n+' '+(p.cents>=0?'+':'')+p.cents.toFixed(1)+'¢</button>').join('')
