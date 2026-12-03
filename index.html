@@ -333,7 +333,7 @@ header .pn{margin-left:4px}
   <button id="recBtn">Save last 5 seconds</button>
   <p class="small" id="diagTxt"></p>
  </div>
- <div class="card small">Overtone version <b>2026-12-03 13:56</b>. Screen stays awake while the mic is on (where the browser allows it). Everything is stored on this device only.</div>
+ <div class="card small">Overtone version <b>2026-12-03 14:02</b>. Screen stays awake while the mic is on (where the browser allows it). Everything is stored on this device only.</div>
 </section>
 
 <!-- PIANOS -->
@@ -508,26 +508,46 @@ function interpCorr(keys,c,k){
   for(let i=0;i<keys.length-1;i++){const a=keys[i],b=keys[i+1];if(k>=a&&k<=b){const t=(k-a)/(b-a);return c(a)*(1-t)+c(b)*t;}}
   return 0;
 }
+// A reading is only believable within ~5x of what a piano this size can have (physically).
+function plausibleB(k,B){if(!(B>0))return false;const d=Math.log10(B)-defaultLogB(k);return d>-0.7&&d<0.7;}
+// Robust straight-line fit of (key, correction) with one round of outlier removal.
+function robustLine(pts){
+  const fit=P=>{const n=P.length;if(n===1)return {a:P[0][1],b:0};let sx=0,sy=0,sxx=0,sxy=0;for(const [x,y] of P){sx+=x;sy+=y;sxx+=x*x;sxy+=x*y;}
+    const d=n*sxx-sx*sx;if(Math.abs(d)<1e-9)return {a:sy/n,b:0};const b=(n*sxy-sx*sy)/d;return {a:(sy-b*sx)/n,b};};
+  let f=fit(pts);
+  if(pts.length>=4){const keep=pts.filter(([x,y])=>Math.abs(y-(f.a+f.b*x))<0.25);if(keep.length>=2&&keep.length<pts.length)f=fit(keep);}
+  return f;
+}
+// Stiffness for all 88 keys: the size's typical profile, corrected by a smooth line through the
+// believable measurements of each string section. Never blended across a break, never jagged.
 function buildB(measured,breaks){
-  const all=Object.keys(measured||{}).map(Number).filter(k=>measured[k]>0).sort((a,b)=>a-b);
-  const c=kk=>Math.log10(measured[kk])-defaultLogB(kk);
+  const all=Object.keys(measured||{}).map(Number).filter(k=>plausibleB(k,measured[k])).sort((a,b)=>a-b);
+  const pt=k=>[k,Math.log10(measured[k])-defaultLogB(k)];
   const br=[1,...(breaks||[]).filter(b=>b>1&&b<=88).sort((a,b)=>a-b),89];
+  const ys=all.map(k=>pt(k)[1]).sort((a,b)=>a-b),gmed=ys.length?ys[Math.floor(ys.length/2)]:0; // typical correction across the piano
   const B=new Float64Array(89);
-  for(let k=1;k<=88;k++){
-    let s=0;while(k>=br[s+1])s++;
-    const inSec=all.filter(x=>x>=br[s]&&x<br[s+1]);
-    const corr=interpCorr(inSec.length?inSec:all,c,k);
-    B[k]=Math.pow(10,defaultLogB(k)+corr);
+  for(let s=0;s<br.length-1;s++){
+    const inSec=all.filter(x=>x>=br[s]&&x<br[s+1]);let f=inSec.length?robustLine(inSec.map(pt)):null;
+    // trust grows with the number of agreeing measurements; a lone or noisy reading only nudges the curve
+    if(f){const n=inSec.length,res=inSec.map(pt).map(([x,y])=>y-(f.a+f.b*x));const sd=Math.sqrt(res.reduce((s2,v)=>s2+v*v,0)/n);
+      const w=n/(n+1.5)*(sd>0.2?0.4:1);f={a:f.a*w,b:Math.max(-0.02,Math.min(0.02,f.b))*w};}
+    for(let k=br[s];k<br[s+1]&&k<=88;k++){
+      let corr=0;
+      if(f){const lo=inSec[0],hi=inSec[inSec.length-1];const kk=Math.max(lo-6,Math.min(hi+6,k));corr=f.a+f.b*kk;} // don't extrapolate a slope far
+      // no data in this section: keep the typical profile for this size (wound bass and plain treble strings differ too much to borrow)
+      corr=Math.max(-0.45,Math.min(0.45,corr));
+      B[k]=Math.pow(10,defaultLogB(k)+corr);
+    }
   }
   return B;
 }
 // measured keys whose value disagrees with their section neighbours (likely a bad reading)
 function outliers(measured,breaks){
-  const keys=Object.keys(measured).map(Number).sort((a,b)=>a-b),out=[];
+  const keys=Object.keys(measured).map(Number).sort((a,b)=>a-b),out=keys.filter(k=>!plausibleB(k,measured[k]));
   const br=[1,...(breaks||[]).sort((a,b)=>a-b),89];const sec=k=>{let s=0;while(k>=br[s+1])s++;return s;};
   const cr=k=>Math.log10(measured[k])-defaultLogB(k);
-  for(const k of keys){
-    let nb=keys.filter(x=>x!==k&&sec(x)===sec(k));if(nb.length<2)continue;
+  for(const k of keys){if(out.includes(k))continue;
+    let nb=keys.filter(x=>x!==k&&sec(x)===sec(k)&&!out.includes(x));if(nb.length<2)continue;
     nb=nb.sort((a,b)=>Math.abs(a-k)-Math.abs(b-k)).slice(0,4).map(cr).sort((a,b)=>a-b);
     const med=nb.length%2?nb[(nb.length-1)/2]:(nb[nb.length/2-1]+nb[nb.length/2])/2;
     if(Math.abs(cr(k)-med)>0.3)out.push(k);
@@ -718,7 +738,8 @@ function measureB(S,f1e,Bguess,snr){
   }
   const need=f1e>800?2:3;
   if(found.length<need)return null;
-  return {B,f1,found};
+  let rr=0;for(const q of found){const e=1200*log2(q.f/(f1*partialRatio(B,q.n)));rr+=e*e;}
+  return {B,f1,found,resid:Math.sqrt(rr/found.length)}; // resid: how well the partials fit a real string (cents)
 }
 // note detection: returns best key or 0
 function detectKey(S,targetF1,Bs,prev){
@@ -738,7 +759,7 @@ function detectKey(S,targetF1,Bs,prev){
   }
   return bs>25?{k:best,score:bs,margin:bs-second}:null;
 }
-if(typeof module!=='undefined'&&module.exports)module.exports={setPianoSize,PIANO_SIZES,beatAnalysis,partialsFor,outliers,deviations,overpullPct,DEV_TYPES,keyName,keyPc,etFreq,spectrum,findPeak,buildB,computeCurve,temperamentOffsets,TEMPERAMENTS,measureNote,measureB,detectKey,partialRatio,defaultLogB,inh,cents,PC_NAMES};
+if(typeof module!=='undefined'&&module.exports)module.exports={plausibleB,setPianoSize,PIANO_SIZES,beatAnalysis,partialsFor,outliers,deviations,overpullPct,DEV_TYPES,keyName,keyPc,etFreq,spectrum,findPeak,buildB,computeCurve,temperamentOffsets,TEMPERAMENTS,measureNote,measureB,detectKey,partialRatio,defaultLogB,inh,cents,PC_NAMES};
 
 </script>
 <script>
@@ -760,6 +781,8 @@ if(!PIANO_SIZES[st.type])st.type=st.type==='grand'?'grand':'console';
 if(!st.pid)st.pid='p'+Date.now().toString(36);
 function cleanEvals(o){for(const k in o){const v=+o[k];if(!isFinite(v)||Math.abs(v)>50||k<1||k>88)delete o[k];}return o;} // a reading past ±50¢ is another note
 cleanEvals(st.evals||(st.evals={}));
+function cleanB(o){for(const k in o)if(!plausibleB(+k,o[k]))delete o[k];return o;}
+cleanB(st.measured||(st.measured={}));cleanB(st.learned||(st.learned={}));
 if(!st.muteV2){st.mute='none';st.muteV2=1;} // reminder now off by default
 function persist(){lsSet(LS+'.current',st);}
 
@@ -939,7 +962,7 @@ function analyse(){
   const g=farOK?(st.evals[cur]!=null&&swMode==='off'?st.evals[cur]:pianoOff):0,gs=Math.abs(g)>40?g:0;
   const m0=measureNote(S,f1*Math.pow(2,gs/1200),Bs[cur],snr,farOK?100:55,st.excl[cur]);
   const m=m0&&gs?(m0.cents+=gs,m0.partials.forEach(q=>{q.cents+=gs;q.target/=Math.pow(2,gs/1200);}),m0):m0;
-  if(m&&Math.abs(m.cents-(farOK?gs:0))>50&&!(farOK&&swMode==='off')){$('hintTxt').textContent='Closer to another note';return;}
+  if(m&&Math.abs(m.cents-(farOK?gs:0))>50&&!(farOK&&swMode==='off')){shown=null;setIdle('Closer to another note');return;}
   if(!m){return;}
   if(m.partials.filter(p=>p.ok).length<Math.min(2,partialsFor(f1,sr).length))return;
   let c=m.cents;
@@ -948,8 +971,12 @@ function analyse(){
     const r=measureB(S,f1*Math.pow(2,m.cents/1200),Bs[cur],snr);
     if(r&&r.found.length>=(f1>800?2:3)){const mx=Math.max(...r.found.map(q=>q.db));const P=st.pstr[cur]||(st.pstr[cur]=new Array(10).fill(-60));
       const seen=new Array(10).fill(-60);r.found.forEach(q=>{if(q.n<=10)seen[q.n-1]=q.db-mx;});for(let i=0;i<10;i++)P[i]=Math.round(P[i]*0.7+seen[i]*0.3);}
-    if(r&&r.found.length>=(f1>800?2:4)){const L=(learnBuf[cur]=learnBuf[cur]||[]);L.push(r.B);
-      if(L.length>=8){const s2=L.slice().sort((a,b)=>a-b);st.learned[cur]=s2[4];learnBuf[cur]=[];renderLearn();}}
+    // learn only from clean readings of a real string: enough overtones, a tight fit, a believable value,
+    // and a steady pitch; then only keep it if 8 readings agree with each other
+    const steady=hist.length>=4&&Math.abs(hist[hist.length-1].c-hist[hist.length-4].c)<1.5;
+    if(r&&steady&&r.resid<1.2&&plausibleB(cur,r.B)&&r.found.length>=(f1>800?2:f1<120?5:4)){const L=(learnBuf[cur]=learnBuf[cur]||[]);L.push(r.B);
+      if(L.length>=8){const s2=L.slice().sort((a,b)=>a-b),spread=Math.log10(s2[6]/s2[1]);
+        if(spread<0.15){st.learned[cur]=s2[4];renderLearn();}learnBuf[cur]=[];}}
   }
   if(uniOn&&now-uniT>400){uniT=now;unisonStep(m,f1,sr);}
   // pitch raise: first reading sets an overpull target
@@ -1041,6 +1068,7 @@ function measureStep(S,f1,snr){
   const g=st.evals[cur]||0;
   const r=measureB(S,f1*Math.pow(2,g/1200),Bs[cur],snr);
   if(!r){$('mStatus').textContent='Listening to '+keyName(cur)+'… play it firmly';return;}
+  if(r.resid>1.5||!plausibleB(cur,r.B)){$('mStatus').textContent='That reading of '+keyName(cur)+' did not look like one clean string. Mute the other strings and play it again';return;}
   mVals.push(r.B);$('mBar').style.width=Math.min(100,mVals.length/6*100)+'%';
   $('mStatus').textContent='Reading '+keyName(cur)+': '+r.found.length+' overtones found';
   if(mVals.length>=6){const s=mVals.slice().sort((a,b)=>a-b);const B=s[Math.floor(s.length/2)];
@@ -1343,7 +1371,7 @@ function loadPiano(p,fresh){p=Object.assign({learned:{},nudge:{},excl:{},pstr:{}
   const keep={calC:st.calC,order:st.order,mute:st.mute,advT:st.advT,tol:st.tol,sens:st.sens,op:st.op,opMax:st.opMax,resp:st.resp,mapMode:st.mapMode,devUnit:st.devUnit,devShow:st.devShow};
   if(!p.curveMode)p.curveMode='adjust';
   st=Object.assign(JSON.parse(JSON.stringify(DEF)),p,keep,{weights:Object.assign({},DEF.weights,p.weights||{}),evals:{},vnotes:''});
-  (st.visits||[]).forEach(v=>{if(v.found!=null&&Math.abs(v.found)>50)v.found=null;});
+  (st.visits||[]).forEach(v=>{if(v.found!=null&&Math.abs(v.found)>50)v.found=null;});cleanB(st.measured);cleanB(st.learned);
   for(const k in raise)delete raise[k];for(const k in raiseBuf)delete raiseBuf[k];raiseHist.length=0;
   syncInputs();recompute();persist();renderSamples();renderLearn();drawPS();renderPianos();showLast();}
 function syncClient(){$('cName').value=st.client.name||'';$('cPhone').value=st.client.phone||'';$('cAddr').value=st.client.addr||'';

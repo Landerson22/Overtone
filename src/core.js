@@ -91,26 +91,46 @@ function interpCorr(keys,c,k){
   for(let i=0;i<keys.length-1;i++){const a=keys[i],b=keys[i+1];if(k>=a&&k<=b){const t=(k-a)/(b-a);return c(a)*(1-t)+c(b)*t;}}
   return 0;
 }
+// A reading is only believable within ~5x of what a piano this size can have (physically).
+function plausibleB(k,B){if(!(B>0))return false;const d=Math.log10(B)-defaultLogB(k);return d>-0.7&&d<0.7;}
+// Robust straight-line fit of (key, correction) with one round of outlier removal.
+function robustLine(pts){
+  const fit=P=>{const n=P.length;if(n===1)return {a:P[0][1],b:0};let sx=0,sy=0,sxx=0,sxy=0;for(const [x,y] of P){sx+=x;sy+=y;sxx+=x*x;sxy+=x*y;}
+    const d=n*sxx-sx*sx;if(Math.abs(d)<1e-9)return {a:sy/n,b:0};const b=(n*sxy-sx*sy)/d;return {a:(sy-b*sx)/n,b};};
+  let f=fit(pts);
+  if(pts.length>=4){const keep=pts.filter(([x,y])=>Math.abs(y-(f.a+f.b*x))<0.25);if(keep.length>=2&&keep.length<pts.length)f=fit(keep);}
+  return f;
+}
+// Stiffness for all 88 keys: the size's typical profile, corrected by a smooth line through the
+// believable measurements of each string section. Never blended across a break, never jagged.
 function buildB(measured,breaks){
-  const all=Object.keys(measured||{}).map(Number).filter(k=>measured[k]>0).sort((a,b)=>a-b);
-  const c=kk=>Math.log10(measured[kk])-defaultLogB(kk);
+  const all=Object.keys(measured||{}).map(Number).filter(k=>plausibleB(k,measured[k])).sort((a,b)=>a-b);
+  const pt=k=>[k,Math.log10(measured[k])-defaultLogB(k)];
   const br=[1,...(breaks||[]).filter(b=>b>1&&b<=88).sort((a,b)=>a-b),89];
+  const ys=all.map(k=>pt(k)[1]).sort((a,b)=>a-b),gmed=ys.length?ys[Math.floor(ys.length/2)]:0; // typical correction across the piano
   const B=new Float64Array(89);
-  for(let k=1;k<=88;k++){
-    let s=0;while(k>=br[s+1])s++;
-    const inSec=all.filter(x=>x>=br[s]&&x<br[s+1]);
-    const corr=interpCorr(inSec.length?inSec:all,c,k);
-    B[k]=Math.pow(10,defaultLogB(k)+corr);
+  for(let s=0;s<br.length-1;s++){
+    const inSec=all.filter(x=>x>=br[s]&&x<br[s+1]);let f=inSec.length?robustLine(inSec.map(pt)):null;
+    // trust grows with the number of agreeing measurements; a lone or noisy reading only nudges the curve
+    if(f){const n=inSec.length,res=inSec.map(pt).map(([x,y])=>y-(f.a+f.b*x));const sd=Math.sqrt(res.reduce((s2,v)=>s2+v*v,0)/n);
+      const w=n/(n+1.5)*(sd>0.2?0.4:1);f={a:f.a*w,b:Math.max(-0.02,Math.min(0.02,f.b))*w};}
+    for(let k=br[s];k<br[s+1]&&k<=88;k++){
+      let corr=0;
+      if(f){const lo=inSec[0],hi=inSec[inSec.length-1];const kk=Math.max(lo-6,Math.min(hi+6,k));corr=f.a+f.b*kk;} // don't extrapolate a slope far
+      // no data in this section: keep the typical profile for this size (wound bass and plain treble strings differ too much to borrow)
+      corr=Math.max(-0.45,Math.min(0.45,corr));
+      B[k]=Math.pow(10,defaultLogB(k)+corr);
+    }
   }
   return B;
 }
 // measured keys whose value disagrees with their section neighbours (likely a bad reading)
 function outliers(measured,breaks){
-  const keys=Object.keys(measured).map(Number).sort((a,b)=>a-b),out=[];
+  const keys=Object.keys(measured).map(Number).sort((a,b)=>a-b),out=keys.filter(k=>!plausibleB(k,measured[k]));
   const br=[1,...(breaks||[]).sort((a,b)=>a-b),89];const sec=k=>{let s=0;while(k>=br[s+1])s++;return s;};
   const cr=k=>Math.log10(measured[k])-defaultLogB(k);
-  for(const k of keys){
-    let nb=keys.filter(x=>x!==k&&sec(x)===sec(k));if(nb.length<2)continue;
+  for(const k of keys){if(out.includes(k))continue;
+    let nb=keys.filter(x=>x!==k&&sec(x)===sec(k)&&!out.includes(x));if(nb.length<2)continue;
     nb=nb.sort((a,b)=>Math.abs(a-k)-Math.abs(b-k)).slice(0,4).map(cr).sort((a,b)=>a-b);
     const med=nb.length%2?nb[(nb.length-1)/2]:(nb[nb.length/2-1]+nb[nb.length/2])/2;
     if(Math.abs(cr(k)-med)>0.3)out.push(k);
@@ -301,7 +321,8 @@ function measureB(S,f1e,Bguess,snr){
   }
   const need=f1e>800?2:3;
   if(found.length<need)return null;
-  return {B,f1,found};
+  let rr=0;for(const q of found){const e=1200*log2(q.f/(f1*partialRatio(B,q.n)));rr+=e*e;}
+  return {B,f1,found,resid:Math.sqrt(rr/found.length)}; // resid: how well the partials fit a real string (cents)
 }
 // note detection: returns best key or 0
 function detectKey(S,targetF1,Bs,prev){
@@ -321,4 +342,4 @@ function detectKey(S,targetF1,Bs,prev){
   }
   return bs>25?{k:best,score:bs,margin:bs-second}:null;
 }
-if(typeof module!=='undefined')module.exports={setPianoSize,PIANO_SIZES,beatAnalysis,partialsFor,outliers,deviations,overpullPct,DEV_TYPES,keyName,keyPc,etFreq,spectrum,findPeak,buildB,computeCurve,temperamentOffsets,TEMPERAMENTS,measureNote,measureB,detectKey,partialRatio,defaultLogB,inh,cents,PC_NAMES};
+if(typeof module!=='undefined')module.exports={plausibleB,setPianoSize,PIANO_SIZES,beatAnalysis,partialsFor,outliers,deviations,overpullPct,DEV_TYPES,keyName,keyPc,etFreq,spectrum,findPeak,buildB,computeCurve,temperamentOffsets,TEMPERAMENTS,measureNote,measureB,detectKey,partialRatio,defaultLogB,inh,cents,PC_NAMES};

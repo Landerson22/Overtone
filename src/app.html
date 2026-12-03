@@ -436,6 +436,8 @@ if(!PIANO_SIZES[st.type])st.type=st.type==='grand'?'grand':'console';
 if(!st.pid)st.pid='p'+Date.now().toString(36);
 function cleanEvals(o){for(const k in o){const v=+o[k];if(!isFinite(v)||Math.abs(v)>50||k<1||k>88)delete o[k];}return o;} // a reading past ±50¢ is another note
 cleanEvals(st.evals||(st.evals={}));
+function cleanB(o){for(const k in o)if(!plausibleB(+k,o[k]))delete o[k];return o;}
+cleanB(st.measured||(st.measured={}));cleanB(st.learned||(st.learned={}));
 if(!st.muteV2){st.mute='none';st.muteV2=1;} // reminder now off by default
 function persist(){lsSet(LS+'.current',st);}
 
@@ -615,7 +617,7 @@ function analyse(){
   const g=farOK?(st.evals[cur]!=null&&swMode==='off'?st.evals[cur]:pianoOff):0,gs=Math.abs(g)>40?g:0;
   const m0=measureNote(S,f1*Math.pow(2,gs/1200),Bs[cur],snr,farOK?100:55,st.excl[cur]);
   const m=m0&&gs?(m0.cents+=gs,m0.partials.forEach(q=>{q.cents+=gs;q.target/=Math.pow(2,gs/1200);}),m0):m0;
-  if(m&&Math.abs(m.cents-(farOK?gs:0))>50&&!(farOK&&swMode==='off')){$('hintTxt').textContent='Closer to another note';return;}
+  if(m&&Math.abs(m.cents-(farOK?gs:0))>50&&!(farOK&&swMode==='off')){shown=null;setIdle('Closer to another note');return;}
   if(!m){return;}
   if(m.partials.filter(p=>p.ok).length<Math.min(2,partialsFor(f1,sr).length))return;
   let c=m.cents;
@@ -624,8 +626,12 @@ function analyse(){
     const r=measureB(S,f1*Math.pow(2,m.cents/1200),Bs[cur],snr);
     if(r&&r.found.length>=(f1>800?2:3)){const mx=Math.max(...r.found.map(q=>q.db));const P=st.pstr[cur]||(st.pstr[cur]=new Array(10).fill(-60));
       const seen=new Array(10).fill(-60);r.found.forEach(q=>{if(q.n<=10)seen[q.n-1]=q.db-mx;});for(let i=0;i<10;i++)P[i]=Math.round(P[i]*0.7+seen[i]*0.3);}
-    if(r&&r.found.length>=(f1>800?2:4)){const L=(learnBuf[cur]=learnBuf[cur]||[]);L.push(r.B);
-      if(L.length>=8){const s2=L.slice().sort((a,b)=>a-b);st.learned[cur]=s2[4];learnBuf[cur]=[];renderLearn();}}
+    // learn only from clean readings of a real string: enough overtones, a tight fit, a believable value,
+    // and a steady pitch; then only keep it if 8 readings agree with each other
+    const steady=hist.length>=4&&Math.abs(hist[hist.length-1].c-hist[hist.length-4].c)<1.5;
+    if(r&&steady&&r.resid<1.2&&plausibleB(cur,r.B)&&r.found.length>=(f1>800?2:f1<120?5:4)){const L=(learnBuf[cur]=learnBuf[cur]||[]);L.push(r.B);
+      if(L.length>=8){const s2=L.slice().sort((a,b)=>a-b),spread=Math.log10(s2[6]/s2[1]);
+        if(spread<0.15){st.learned[cur]=s2[4];renderLearn();}learnBuf[cur]=[];}}
   }
   if(uniOn&&now-uniT>400){uniT=now;unisonStep(m,f1,sr);}
   // pitch raise: first reading sets an overpull target
@@ -717,6 +723,7 @@ function measureStep(S,f1,snr){
   const g=st.evals[cur]||0;
   const r=measureB(S,f1*Math.pow(2,g/1200),Bs[cur],snr);
   if(!r){$('mStatus').textContent='Listening to '+keyName(cur)+'… play it firmly';return;}
+  if(r.resid>1.5||!plausibleB(cur,r.B)){$('mStatus').textContent='That reading of '+keyName(cur)+' did not look like one clean string. Mute the other strings and play it again';return;}
   mVals.push(r.B);$('mBar').style.width=Math.min(100,mVals.length/6*100)+'%';
   $('mStatus').textContent='Reading '+keyName(cur)+': '+r.found.length+' overtones found';
   if(mVals.length>=6){const s=mVals.slice().sort((a,b)=>a-b);const B=s[Math.floor(s.length/2)];
@@ -1019,7 +1026,7 @@ function loadPiano(p,fresh){p=Object.assign({learned:{},nudge:{},excl:{},pstr:{}
   const keep={calC:st.calC,order:st.order,mute:st.mute,advT:st.advT,tol:st.tol,sens:st.sens,op:st.op,opMax:st.opMax,resp:st.resp,mapMode:st.mapMode,devUnit:st.devUnit,devShow:st.devShow};
   if(!p.curveMode)p.curveMode='adjust';
   st=Object.assign(JSON.parse(JSON.stringify(DEF)),p,keep,{weights:Object.assign({},DEF.weights,p.weights||{}),evals:{},vnotes:''});
-  (st.visits||[]).forEach(v=>{if(v.found!=null&&Math.abs(v.found)>50)v.found=null;});
+  (st.visits||[]).forEach(v=>{if(v.found!=null&&Math.abs(v.found)>50)v.found=null;});cleanB(st.measured);cleanB(st.learned);
   for(const k in raise)delete raise[k];for(const k in raiseBuf)delete raiseBuf[k];raiseHist.length=0;
   syncInputs();recompute();persist();renderSamples();renderLearn();drawPS();renderPianos();showLast();}
 function syncClient(){$('cName').value=st.client.name||'';$('cPhone').value=st.client.phone||'';$('cAddr').value=st.client.addr||'';
