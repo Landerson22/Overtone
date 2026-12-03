@@ -758,6 +758,8 @@ function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true;}c
 const saved=lsGet(LS+'.current');if(saved)st=Object.assign(JSON.parse(JSON.stringify(DEF)),saved,{weights:Object.assign({},DEF.weights,saved.weights||{})});
 if(!PIANO_SIZES[st.type])st.type=st.type==='grand'?'grand':'console';
 if(!st.pid)st.pid='p'+Date.now().toString(36);
+function cleanEvals(o){for(const k in o){const v=+o[k];if(!isFinite(v)||Math.abs(v)>50||k<1||k>88)delete o[k];}return o;} // a reading past ±50¢ is another note
+cleanEvals(st.evals||(st.evals={}));
 if(!st.muteV2){st.mute='none';st.muteV2=1;} // reminder now off by default
 function persist(){lsSet(LS+'.current',st);}
 
@@ -953,7 +955,7 @@ function analyse(){
   // pitch raise: first reading sets an overpull target
   if(raiseOn){
     if(raise[cur]==null){(raiseBuf[cur]=raiseBuf[cur]||[]).push(c);if(raiseBuf[cur].length>=4){const a=raiseBuf[cur].slice().sort((x,y)=>x-y)[2];
-      raiseHist.push(a);st.evals[cur]=Math.round(a*10)/10;raise[cur]=overpullFor(cur);updateNote();
+      raiseHist.push(a);if(Math.abs(a)<=(farOK?100:50))st.evals[cur]=Math.round(a*10)/10;raise[cur]=overpullFor(cur);updateNote();
       if(swMode==='off'||Math.abs(pianoOff)>40){const i=recent.indexOf(cur);if(i>=0)recent.splice(i,1);recent.push(cur);if(recent.length>10)recent.shift();
         const v=recent.map(k=>st.evals[k]).filter(x=>x!=null).sort((x,y)=>x-y);if(v.length)pianoOff=v[Math.floor(v.length/2)];}}}
     if(raise[cur]!=null){c-=raise[cur];m.partials.forEach(p=>p.cents-=raise[cur]);}
@@ -968,7 +970,7 @@ function analyse(){
     const ms=strikes.filter(x=>x.n>=2).map(x=>x.s/x.n);
     if(ms.length){shown=ms.reduce((a,b)=>a+b,0)/ms.length;avgNote=' · avg of '+ms.length+' strike'+(ms.length>1?'s':'');}
   }
-  if(!raiseOn&&hist.length>=3){st.evals[cur]=Math.round(shown*10)/10;}
+  if(!raiseOn&&hist.length>=3&&Math.abs(shown)<=50){st.evals[cur]=Math.round(shown*10)/10;}
   if(hist.length===3&&swMode==='off'){const i=recent.indexOf(cur);if(i>=0)recent.splice(i,1);recent.push(cur);if(recent.length>10)recent.shift();
     const v=recent.map(k=>st.evals[k]).filter(x=>x!=null).sort((a,b)=>a-b);if(v.length)pianoOff=v[Math.floor(v.length/2)];}
   const ce=$('centsTxt');ce.textContent=(shown>0?'+':shown<0?'−':'')+Math.abs(shown).toFixed(1);
@@ -1173,8 +1175,9 @@ function drawMap(){
     let mn=-10,mx=10;for(let k=1;k<=88;k++){mn=Math.min(mn,tOff[k]);mx=Math.max(mx,tOff[k]);}
     for(const k of ks){mn=Math.min(mn,tOff[k]+st.evals[k]);mx=Math.max(mx,tOff[k]+st.evals[k]);}
     const PR=[];if(raiseOn)for(let k=1;k<=88;k++){const v=projOverpull(k);PR[k]=v;if(v!=null)mx=Math.max(mx,tOff[k]+v);}
-    mn=Math.floor(mn/10)*10;mx=Math.ceil(mx/10)*10;const Y=v=>6+(1-(v-mn)/(mx-mn))*H;
-    x.strokeStyle='#2a231e';for(let v=mn;v<=mx;v+=10){x.beginPath();x.moveTo(L,Y(v));x.lineTo(w-4,Y(v));x.stroke();x.fillStyle=COL.mute;x.textAlign='right';x.fillText((v>0?'+':'')+v,L-4,Y(v)+4);}
+    mn=Math.max(mn,-160);mx=Math.min(mx,160);
+    const stp=[10,20,25,50,100].find(t=>(mx-mn)/t*14<=H)||100;mn=Math.floor(mn/stp)*stp;mx=Math.ceil(mx/stp)*stp;const Y=v=>6+(1-(Math.max(mn,Math.min(mx,v))-mn)/(mx-mn))*H;
+    x.strokeStyle='#2a231e';for(let v=mn;v<=mx;v+=stp){x.beginPath();x.moveTo(L,Y(v));x.lineTo(w-4,Y(v));x.stroke();x.fillStyle=COL.mute;x.textAlign='right';x.fillText((v>0?'+':'')+v,L-4,Y(v)+4);}
     x.strokeStyle=COL.mute;x.setLineDash([3,3]);x.beginPath();x.moveTo(L,Y(0));x.lineTo(w-4,Y(0));x.stroke();x.setLineDash([]);
     x.strokeStyle=COL.ink;x.lineWidth=2;x.beginPath();for(let k=1;k<=88;k++){k===1?x.moveTo(X(k),Y(tOff[k])):x.lineTo(X(k),Y(tOff[k]));}x.stroke();x.lineWidth=1;
     if(raiseOn&&PR.some(v=>v)){x.strokeStyle=COL.ok;x.lineWidth=2;x.setLineDash([5,4]);x.beginPath();let f=true;
@@ -1340,6 +1343,7 @@ function loadPiano(p,fresh){p=Object.assign({learned:{},nudge:{},excl:{},pstr:{}
   const keep={calC:st.calC,order:st.order,mute:st.mute,advT:st.advT,tol:st.tol,sens:st.sens,op:st.op,opMax:st.opMax,resp:st.resp,mapMode:st.mapMode,devUnit:st.devUnit,devShow:st.devShow};
   if(!p.curveMode)p.curveMode='adjust';
   st=Object.assign(JSON.parse(JSON.stringify(DEF)),p,keep,{weights:Object.assign({},DEF.weights,p.weights||{}),evals:{},vnotes:''});
+  (st.visits||[]).forEach(v=>{if(v.found!=null&&Math.abs(v.found)>50)v.found=null;});
   for(const k in raise)delete raise[k];for(const k in raiseBuf)delete raiseBuf[k];raiseHist.length=0;
   syncInputs();recompute();persist();renderSamples();renderLearn();drawPS();renderPianos();showLast();}
 function syncClient(){$('cName').value=st.client.name||'';$('cPhone').value=st.client.phone||'';$('cAddr').value=st.client.addr||'';
