@@ -311,7 +311,7 @@ header .pn{margin-left:4px}
  <div class="card">
   <label class="f"><span>Tuning order for ‹ › and Auto next</span><select id="order"><option value="break">Tenor break up to C8, then break down to A0</option><option value="mid">Temperament octave F3–F4, then up, then down</option><option value="chrom">A0 up to C8</option><option value="down">C8 down to A0</option></select></label>
   <div class="grid2">
-   <label class="f"><span>Mute pattern reminder</span><select id="mute"><option value="ltr">Left to right (easiest)</option><option value="leap">Leapfrog (faster)</option><option value="strip">Strip mute (center strings first)</option><option value="none">Off</option></select></label>
+   <label class="f"><span>Mute pattern reminder</span><select id="mute"><option value="none">Off</option><option value="ltr">Left to right (easiest)</option><option value="leap">Leapfrog (faster)</option><option value="strip">Strip mute (center strings first)</option></select></label>
   </div>
   <label class="f"><span>Auto next: hold in tune for (s)<b id="advv"></b></span><input type="range" id="advT" min="0.5" max="3" step="0.1"></label>
   <label class="f"><span>In-tune window (± cents)<b id="tolv"></b></span><input type="range" id="tol" min="0.3" max="3" step="0.1"></label>
@@ -404,7 +404,7 @@ header .pn{margin-left:4px}
 {
 const $=id=>document.getElementById(id);
 const DEF={a4:440,temp:'equal',root:0,custom:[0,0,0,0,0,0,0,0,0,0,0,0],weights:{oct:1,dbl:1,tw:1,fi:1,beat:0.5},xt:0,xb:0,
-  calC:0,order:'break',brk:28,plain:28,struts:[],type:'console',pid:'',client:{name:'',phone:'',addr:''},make:'',serial:'',visits:[],vnotes:'',mute:'ltr',advT:1.2,tol:1,sens:12,op:22,opMax:15,resp:0.5,
+  calC:0,order:'break',brk:28,plain:28,struts:[],type:'console',pid:'',client:{name:'',phone:'',addr:''},make:'',serial:'',visits:[],vnotes:'',mute:'none',advT:1.2,tol:1,sens:12,op:22,opMax:15,resp:0.5,
   measured:{},learned:{},evals:{},nudge:{},excl:{},pstr:{},mapMode:'curve',devUnit:'cents',devShow:['oct42','oct21','tw31','dbl41','fi32'],name:'My piano',notes:''};
 const breaks=()=>[...new Set([st.brk,st.plain])];
 function sampleKeys(){const s=new Set([1,8,13,20,25,32,37,44,49,56,61,68,73,76]);
@@ -417,6 +417,7 @@ function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true;}c
 const saved=lsGet(LS+'.current');if(saved)st=Object.assign(JSON.parse(JSON.stringify(DEF)),saved,{weights:Object.assign({},DEF.weights,saved.weights||{})});
 if(!PIANO_SIZES[st.type])st.type=st.type==='grand'?'grand':'console';
 if(!st.pid)st.pid='p'+Date.now().toString(36);
+if(!st.muteV2){st.mute='none';st.muteV2=1;} // reminder now off by default
 function persist(){lsSet(LS+'.current',st);}
 
 // ---- derived tuning ----
