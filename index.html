@@ -333,7 +333,7 @@ header .pn{margin-left:4px}
   <button id="recBtn">Save last 5 seconds</button>
   <p class="small" id="diagTxt"></p>
  </div>
- <div class="card small">Screen stays awake while the mic is on (where the browser allows it). Everything is stored on this device only.</div>
+ <div class="card small">Overtone version <b>2026-12-03 13:56</b>. Screen stays awake while the mic is on (where the browser allows it). Everything is stored on this device only.</div>
 </section>
 
 <!-- PIANOS -->
@@ -1394,7 +1394,10 @@ $('pFile').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileR
 // ---- start ----
 syncInputs();recompute();renderSamples();renderLearn();drawPS();renderPianos();showLast();layoutVars();
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist();}catch(e){}
-if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost')){navigator.serviceWorker.register('sw.js').catch(()=>{});}
+if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost')){
+  navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{try{r.update();}catch(e){}}).catch(()=>{});
+  let reloaded=false;const hadSW=!!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(hadSW&&!reloaded&&!running){reloaded=true;location.reload();}});}
 (function(){const n=Object.keys(lib()).length;let last=0;try{last=+localStorage.getItem(LS+'.backup')||0;}catch(e){}
   if(n>=3&&Date.now()-last>30*864e5)setTimeout(()=>banner('Reminder: '+n+' pianos are saved only on this phone. Back them up on the Clients tab (Download all).'),1500);})();
 {let sl=null;try{sl=localStorage.getItem(LS+'.slide');}catch(e){}setTimeout(()=>{goSlide(sl||'Piano',true);markDots();},50);}
