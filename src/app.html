@@ -256,6 +256,9 @@ header .pn{margin-left:4px}
  <div class="card">
   <div class="grid2">
    <label class="f"><span>Pitch A4 (Hz)</span><input type="number" id="a4" step="0.1" min="380" max="470" value="440"></label>
+   <label class="f"><span>Or offset from A440 (cents)</span><input type="number" id="a4c" step="1" min="-250" max="115" value="0"></label>
+   <div style="grid-column:1/-1"><div class="row"><button id="a4Match">Match piano's current pitch</button><button id="a4Reset">Back to A440</button></div>
+   <p class="small" id="a4Txt" style="margin:6px 0 0">Use a lower pitch when a piano is too far flat to bring up safely in one visit. The whole curve moves together, so it still sounds in tune with itself. It saves with the piano and is logged with each tuning.</p></div>
    <label class="f"><span>Temperament</span><select id="temp"></select></label>
    <label class="f"><span>Temperament key (root)</span><select id="root"></select></label>
   </div>
@@ -462,7 +465,7 @@ function setKey(k){if(k===cur)return;cur=k;resetNoteState();updateNote();}
 function updateNote(){
   $('noteName').innerHTML=nameHTML(cur);
   const pr=raise[cur];
-  $('noteMeta').textContent='Key '+cur+' · '+tF1[cur].toFixed(2)+' Hz · stretch '+(tOff[cur]>=0?'+':'')+tOff[cur].toFixed(1)+'¢';
+  $('noteMeta').textContent=(st.a4!==440?'A4 = '+st.a4+' · ':'')+'Key '+cur+' · '+tF1[cur].toFixed(2)+' Hz · stretch '+(tOff[cur]>=0?'+':'')+tOff[cur].toFixed(1)+'¢';
   $('mNote').textContent=keyName(cur);
   $('muteTxt').textContent=muteText(cur);
   const nd=st.nudge[cur]||0;$('nudgeTxt').textContent='Target nudge '+(nd>0?'+':'')+nd.toFixed(1)+'¢ on '+keyName(cur);
@@ -601,7 +604,7 @@ function analyse(){
   const ok=Math.abs(shown)<=st.tol;ce.className='cents '+(ok?'ok':'off');
   const fc=$('fsCents');fc.textContent=ce.textContent;fc.className=ce.className;
   $('hintTxt').textContent=(ok?'In tune':(shown<0?'Flat · tighten':'Sharp · loosen'));
-  $('noteMeta').textContent=avgNote?'A'+avgNote.slice(4)+' · strike again':'Key '+cur+' · '+tF1[cur].toFixed(2)+' Hz · stretch '+(tOff[cur]>=0?'+':'')+tOff[cur].toFixed(1)+'¢';
+  $('noteMeta').textContent=avgNote?'A'+avgNote.slice(4)+' · strike again':(st.a4!==440?'A4 = '+st.a4+' · ':'')+'Key '+cur+' · '+tF1[cur].toFixed(2)+' Hz · stretch '+(tOff[cur]>=0?'+':'')+tOff[cur].toFixed(1)+'¢';
   renderChips(m);
   if(autoAdv&&ok){if(!inTuneSince)inTuneSince=now;else if(now-inTuneSince>st.advT*1000){inTuneSince=0;step(1);toast('Next: '+keyName(cur));}}
   else inTuneSince=0;
@@ -880,7 +883,7 @@ function frame(now){
   $('root').innerHTML=PC_NAMES.map((n,i)=>'<option value="'+i+'">'+n+'</option>').join('');
   $('offs').innerHTML=PC_NAMES.map((n,i)=>'<label>'+n+'<input type="number" step="0.1" data-i="'+i+'"></label>').join('');})();
 function syncInputs(){
-  $('a4').value=st.a4;$('temp').value=st.temp;$('root').value=st.root;$('customBox').style.display=st.temp==='custom'?'block':'none';
+  $('a4').value=st.a4;$('a4c').value=Math.round(1200*Math.log2(st.a4/440));$('temp').value=st.temp;$('root').value=st.root;$('customBox').style.display=st.temp==='custom'?'block':'none';
   document.querySelectorAll('#offs input').forEach(i=>i.value=st.custom[+i.dataset.i]);
   for(const g of ['oct','tw','dbl','fi','beat']){$('w-'+g).value=st.weights[g];$('wv-'+g).textContent=st.weights[g];}
   $('w-xt').value=st.xt;$('wv-xt').textContent=st.xt;$('w-xb').value=st.xb;$('wv-xb').textContent=st.xb;
@@ -892,7 +895,16 @@ function syncInputs(){
   $('calTxt').textContent='Correction: '+(+st.calC).toFixed(2)+' cents';syncClient();
 }
 let rcT=null;const recomputeSoon=()=>{clearTimeout(rcT);rcT=setTimeout(()=>{recompute();persist();},120);};
-$('a4').onchange=()=>{const v=+$('a4').value;if(v>=380&&v<=470){st.a4=v;recomputeSoon();}else{toast('Pitch must be 380–470 Hz');$('a4').value=st.a4;}};
+function setA4(v,msg){v=Math.round(v*10)/10;if(!(v>=380&&v<=470)){toast('Pitch must be 380–470 Hz');syncInputs();return;}
+  const shift=1200*Math.log2(v/st.a4);st.a4=v;for(const k in st.evals)st.evals[k]=Math.round((st.evals[k]-shift)*10)/10; // readings are relative to the target
+  syncInputs();recompute();persist();if(msg)toast(msg);}
+$('a4').onchange=()=>setA4(+$('a4').value);
+$('a4c').onchange=()=>setA4(440*Math.pow(2,(+$('a4c').value||0)/1200));
+$('a4Reset').onclick=()=>setA4(440,'Back to A440');
+$('a4Match').onclick=()=>{const ks=Object.keys(st.evals).map(Number);const mid=ks.filter(k=>k>=28&&k<=64);const use=mid.length>=3?mid:ks;
+  if(use.length<3){toast('Play at least 3 notes (ideally around the middle) first');return;}
+  const v=use.map(k=>st.evals[k]).sort((a,b)=>a-b),med=v[Math.floor(v.length/2)];
+  setA4(st.a4*Math.pow(2,med/1200),'Pitch set to where the piano is: A4 = '+(Math.round(st.a4*Math.pow(2,med/1200)*10)/10)+' Hz');};
 $('temp').onchange=()=>{st.temp=$('temp').value;syncInputs();recomputeSoon();};
 $('root').onchange=()=>{st.root=+$('root').value;recomputeSoon();};
 $('offs').oninput=e=>{const i=+e.target.dataset.i;st.custom[i]=+e.target.value||0;recomputeSoon();};
