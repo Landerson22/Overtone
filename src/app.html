@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#16120f">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -321,6 +324,12 @@ header .pn{margin-left:4px}
   <label class="f"><span>Mic sensitivity (higher hears quieter notes)<b id="sensv"></b></span><input type="range" id="sens" min="0" max="30" step="1"></label>
   <label class="f"><span>Display response (left: fast for rough tuning, right: steady for fine tuning)<b id="respv"></b></span><input type="range" id="resp" min="0" max="1" step="0.05"></label>
  </div>
+ <div class="card">
+  <h3>Send a sample (helps fix accuracy problems)</h3>
+  <p class="small">If a note reads wrong or jumps around, play it, then tap this within a few seconds. It saves the last 5 seconds of sound as a WAV file named with the note and the reading, so the problem can be looked at exactly. Nothing is sent anywhere.</p>
+  <button id="recBtn">Save last 5 seconds</button>
+  <p class="small" id="diagTxt"></p>
+ </div>
  <div class="card small">Screen stays awake while the mic is on (where the browser allows it). Everything is stored on this device only.</div>
 </section>
 
@@ -374,7 +383,9 @@ header .pn{margin-left:4px}
   <li><b>Pitch raise (if needed).</b> If the piano is more than 10–15 cents flat, do two passes: a quick rough one, then a careful one. Turn on Pitch raise. The first reading of each key sets an overpull target above pitch so the piano lands closer after the tension settles. Go fast, then do a fine tuning pass.</li>
   <li><b>Tune one string per note.</b> The default order starts at the tenor break (set it in Setup), goes up to C8, then goes back and tunes the bass down to A0. Mute so only one string sounds; the orange line under the note name reminds you which string. Turn the pin until the rings stand still and the number is green. Settle the pin with a firm test blow.</li>
   <li><b>Unisons.</b> Turn on Unison, pull one mute and strike. Overtone counts the beats between the two strings. Turn the second string until the beats slow down and it says "Clean unison". It also tells you whether that string is sharp or flat.</li>
-  <li><b>Problem notes.</b> If one partial jumps around, tap it to ignore it on that note. If a note sounds better a touch higher or lower, nudge its target; nudges save with the piano.</li>
+  <li><b>Very flat pianos.</b> A string more than about 50 cents flat sounds closer to the note below, so no tuner can tell which key it is by ear alone. Switch Auto to Manual, play A4 (or any note you pick), and once Overtone has read it, Auto follows the piano wherever it sits.</li>
+  <li><b>No internet.</b> After the first visit Overtone is saved on the phone and opens with no signal. Add it to the home screen to use it like an app.</li>
+    <li><b>Problem notes.</b> If one partial jumps around, tap it to ignore it on that note. If a note sounds better a touch higher or lower, nudge its target; nudges save with the piano.</li>
   <li><b>Top octave.</b> Auto note switches to step-by-step above C7 so it doesn't jump to lower notes, and the reading becomes an average of your last few strikes. Strike the note several times and watch the average.</li>
   <li><b>It keeps learning.</b> While you tune, Overtone measures every note's string stiffness. Before your next pass (or next visit) tap "Use in curve" on the Curve tab for an even more accurate curve. Saving the piano keeps it.</li>
  </ol></div>
@@ -452,7 +463,8 @@ $('nav').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
   document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('act',x===b));
   document.querySelectorAll('.view').forEach(v=>v.classList.toggle('act',v.id==='v-'+view));
   if(view==='measure'){if(!sampleKeys().includes(cur)||st.measured[cur])gotoNextSample(true);renderSamples();drawB();drawPS();}
-  if(view==='curve'){drawCurve();drawDev();}if(view==='pianos')renderPianos();if(view==='setup')drawOp();
+  if(view==='curve'){drawCurve();drawDev();}if(view==='pianos')renderPianos();if(view==='setup'){drawOp();
+    $('diagTxt').textContent=running?('Audio: '+captureKind+' capture at '+ac.sampleRate+' Hz · analysis '+anaMs.toFixed(0)+' ms per frame'+(padFor<4?' (light mode for this phone)':'')+(Math.abs(pianoOff)>15?' · piano sits about '+pianoOff.toFixed(0)+'¢ off, note detection follows it':'')):'Start the mic to see audio details.';}
   window.scrollTo(0,0);});
 
 // ---- current note & order ----
@@ -505,12 +517,13 @@ function tg(id,get,set){const b=$(id);const r=()=>b.classList.toggle('on',get())
   const r=()=>{b.textContent=L[swMode];b.classList.toggle('on',swMode!=='off');};
   b.onclick=()=>{swMode=N[swMode];r();toast(swMode==='auto'?'Follows any note you play (step-by-step above C7)':swMode==='step'?'Only moves one note at a time':'Choose notes yourself with ‹ ›');};r();})();
 tg('tUni',()=>uniOn,v=>{uniOn=v;uniRes=null;$('uniHint').textContent=v?'listening for beats':'turn on Unison, pull one mute';if(v){const c0=curSlide();if(c0!=='Unison')preUni=c0;goSlide('Unison');toast('Unison: pull one mute and strike the note');}else{$('beatTxt').textContent='—';$('beatSub').textContent='Pull one mute and strike the note';if(preUni&&curSlide()==='Unison')goSlide(preUni);preUni=null;}});tg('tAdv',()=>autoAdv,v=>{autoAdv=v;if(v)toast('Moves to the next note after '+st.advT+' s in tune');});
-tg('tRaise',()=>raiseOn,v=>{raiseOn=v;setTimeout(drawMap,0);toast(v?'Pitch raise on: overpull set by section ('+st.type+')':'Pitch raise off');});
+tg('tRaise',()=>raiseOn,v=>{raiseOn=v;setTimeout(drawMap,0);toast(v?(Math.abs(pianoOff)>15?'Pitch raise on · piano about '+pianoOff.toFixed(0)+'¢ off':'Pitch raise on. Over ~50¢ flat? Play A4 in Manual first so notes are recognised'):'Pitch raise off');});
 tg('tTone',()=>toneOn,v=>{toneOn=v;v?playTone():stopTone();});
 $('tFs').onclick=()=>{$('fs').classList.add('show');try{document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen().catch(()=>{});}catch(e){}};
 $('fs').onclick=()=>{$('fs').classList.remove('show');try{document.fullscreenElement&&document.exitFullscreen();}catch(e){}};
 
 // ---- audio ----
+let captureKind='',anaMs=0,padFor=4,pianoOff=0;const recent=[];
 let ac=null,stream=null,buf=null,running=false,wake=null,timer=null,ring=null,ringN=1<<18,ringW=0,proc=null,mute0=null;
 function readRing(out,n){n=n||out.length;const s=ringW-n;for(let i=0;i<n;i++){const j=s+i;out[i]=j<0?0:ring[j&(ringN-1)];}return out;}
 async function startMic(){
@@ -523,14 +536,22 @@ async function startMic(){
   ac=new (window.AudioContext||window.webkitAudioContext)();await ac.resume();
   const src=ac.createMediaStreamSource(stream);
   ring=new Float32Array(ringN);ringW=0;
-  proc=ac.createScriptProcessor(4096,1,1);proc.onaudioprocess=e=>{const d=e.inputBuffer.getChannelData(0);for(let i=0;i<d.length;i++){ring[ringW&(ringN-1)]=d[i];ringW++;}};
-  mute0=ac.createGain();mute0.gain.value=0;src.connect(proc);proc.connect(mute0);mute0.connect(ac.destination);
+  const push=d=>{for(let i=0;i<d.length;i++){ring[ringW&(ringN-1)]=d[i];ringW++;}};
+  mute0=ac.createGain();mute0.gain.value=0;mute0.connect(ac.destination);
+  try{ // AudioWorklet runs off the main thread, so no gaps in the audio when the screen is busy
+    const code="class C extends AudioWorkletProcessor{constructor(){super();this.b=new Float32Array(1024);this.n=0;}process(i){const c=i[0]&&i[0][0];if(c){for(let k=0;k<c.length;k++){this.b[this.n++]=c[k];if(this.n===1024){this.port.postMessage(this.b);this.b=new Float32Array(1024);this.n=0;}}}return true;}}registerProcessor('cap',C);";
+    await ac.audioWorklet.addModule(URL.createObjectURL(new Blob([code],{type:'application/javascript'})));
+    proc=new AudioWorkletNode(ac,'cap');proc.port.onmessage=e=>push(e.data);captureKind='worklet';
+  }catch(e){proc=ac.createScriptProcessor(4096,1,1);proc.onaudioprocess=e=>push(e.inputBuffer.getChannelData(0));captureKind='script';}
+  src.connect(proc);proc.connect(mute0);
   buf=new Float32Array(32768);running=true;banner('');
   $('micBtn').textContent='Stop';$('micBtn').classList.remove('primary');$('hintTxt').textContent='Play '+keyName(cur);
   try{if('wakeLock' in navigator)wake=await navigator.wakeLock.request('screen');}catch(e){}
-  timer=setInterval(analyse,70);
+  const loop=()=>{if(!running)return;const t0=performance.now();try{analyse();}catch(e){console.error(e);}
+    const dt=performance.now()-t0;anaMs=anaMs?anaMs*0.9+dt*0.1:dt;padFor=anaMs>45?2:4; // lighter analysis on a slow phone
+    timer=setTimeout(loop,Math.max(20,70-dt));};loop();
 }
-function stopMic(){running=false;clearInterval(timer);try{stream.getTracks().forEach(t=>t.stop());}catch(e){}try{ac.close();}catch(e){}
+function stopMic(){running=false;clearTimeout(timer);try{stream.getTracks().forEach(t=>t.stop());}catch(e){}try{ac.close();}catch(e){}
   try{wake&&wake.release();}catch(e){}wake=null;$('micBtn').textContent='Start mic';$('micBtn').classList.add('primary');setIdle('Tap Start mic');}
 $('micBtn').onclick=startMic;
 document.addEventListener('visibilitychange',async()=>{if(running&&document.visibilityState==='visible'){try{if(ac&&ac.state!=='running')await ac.resume();}catch(e){}try{if('wakeLock' in navigator)wake=await navigator.wakeLock.request('screen');}catch(e){}}});
@@ -560,7 +581,8 @@ function analyse(){
   // note detection
   if(swMode!=='off'&&view!=='setup'&&!uniOn){
     const S2=spectrum(buf,16384,sr,2);lastSpec=S2;lastSpec.t=now;
-    const tf=new Float64Array(89);for(let k=1;k<=88;k++)tf[k]=dev(tF1[k]);
+    const sh=Math.abs(pianoOff)>15?Math.pow(2,pianoOff/1200):1; // a piano far off pitch: look where its notes actually are
+    const tf=new Float64Array(89);for(let k=1;k<=88;k++)tf[k]=dev(tF1[k])*sh;
     const d=detectKey(S2,tf,Bs,cur);
     if(d&&d.k!==cur&&d.margin>6){
       const far=Math.abs(d.k-cur)>1,stepOnly=swMode==='step'||(cur>=76&&d.k<cur);
@@ -572,10 +594,12 @@ function analyse(){
   }
   if(now-lastOnset<180)return; // skip the hammer attack: pitch settles after it
   const f1=dev(tF1[cur]);const N=Math.min(winFor(f1),buf.length);
-  const S=spectrum(buf,N,sr,4);lastSpecTune=S;if(swMode==='off'||uniOn){lastSpec=S;lastSpec.t=now;}
+  const S=spectrum(buf,N,sr,N>=16384?padFor:4);lastSpecTune=S;if(swMode==='off'||uniOn){lastSpec=S;lastSpec.t=now;}
   const snr=34-st.sens;
   if(view==='measure'){measureStep(S,f1,snr);}
-  const m=measureNote(S,f1,Bs[cur],snr,100,st.excl[cur]);
+  const g=st.evals[cur]!=null?st.evals[cur]:pianoOff,gs=Math.abs(g)>60?g:0; // search around where this string probably is
+  const m0=measureNote(S,f1*Math.pow(2,gs/1200),Bs[cur],snr,100,st.excl[cur]);
+  const m=m0&&gs?(m0.cents+=gs,m0.partials.forEach(q=>{q.cents+=gs;q.target/=Math.pow(2,gs/1200);}),m0):m0;
   if(!m){return;}
   if(m.partials.filter(p=>p.ok).length<Math.min(2,partialsFor(f1,sr).length))return;
   let c=m.cents;
@@ -605,6 +629,8 @@ function analyse(){
     if(ms.length){shown=ms.reduce((a,b)=>a+b,0)/ms.length;avgNote=' · avg of '+ms.length+' strike'+(ms.length>1?'s':'');}
   }
   if(!raiseOn&&hist.length>=3){st.evals[cur]=Math.round(shown*10)/10;}
+  if(hist.length===3){const i=recent.indexOf(cur);if(i>=0)recent.splice(i,1);recent.push(cur);if(recent.length>10)recent.shift();
+    const v=recent.map(k=>st.evals[k]).filter(x=>x!=null).sort((a,b)=>a-b);if(v.length)pianoOff=v[Math.floor(v.length/2)];}
   const ce=$('centsTxt');ce.textContent=(shown>0?'+':shown<0?'−':'')+Math.abs(shown).toFixed(1);
   const ok=Math.abs(shown)<=st.tol;ce.className='cents '+(ok?'ok':'off');
   const fc=$('fsCents');fc.textContent=ce.textContent;fc.className=ce.className;
@@ -700,6 +726,13 @@ function calStep(b,sr){
 }
 $('calBtn').onclick=()=>{if(!running){toast('Start the mic first');return;}const ref=+$('calRef').value;if(!(ref>50&&ref<4000)){toast('Enter a reference between 50 and 4000 Hz');return;}
   calRun={ref,v:[],t0:performance.now()};$('calBtn').textContent='Listening…';};
+$('recBtn').onclick=()=>{if(!running||!ring){toast('Start the mic and play the note first');return;}
+  const sr=ac.sampleRate,n=Math.min(ringW,sr*5),d=readRing(new Float32Array(n));const b=new DataView(new ArrayBuffer(44+n*2));
+  const w=(o,t)=>{for(let i=0;i<t.length;i++)b.setUint8(o+i,t.charCodeAt(i));};
+  w(0,'RIFF');b.setUint32(4,36+n*2,true);w(8,'WAVE');w(12,'fmt ');b.setUint32(16,16,true);b.setUint16(20,1,true);b.setUint16(22,1,true);b.setUint32(24,sr,true);b.setUint32(28,sr*2,true);b.setUint16(32,2,true);b.setUint16(34,16,true);w(36,'data');b.setUint32(40,n*2,true);
+  for(let i=0;i<n;i++)b.setInt16(44+i*2,Math.max(-32767,Math.min(32767,Math.round(d[i]*32767))),true);
+  const a=$('dl');a.href=URL.createObjectURL(new Blob([b],{type:'audio/wav'}));
+  a.download='overtone-'+keyName(cur).replace('♯','s')+'-'+(shown==null?'none':(shown>=0?'p':'m')+Math.abs(shown).toFixed(1))+'c-'+st.type+'.wav';a.click();toast('Saved '+a.download);};
 $('calReset').onclick=()=>{st.calC=0;persist();$('calTxt').textContent='Correction: 0.00 cents';};
 
 // ---- swipeable chart deck ----
@@ -993,7 +1026,7 @@ bindTxt('pMake',v=>st.make=v);bindTxt('pSerial',v=>st.serial=v);bindTxt('pNotes'
 $('pSave').onclick=()=>{if(!st.client.name&&!st.make){toast('Add a client name or make first');return;}savePiano();showLast();};
 $('pNew').onclick=()=>{savePianoIfNamed();loadPiano({pid:'p'+Date.now().toString(36),type:st.type});toast('New piano: fill in the client, then measure it');};
 function exportText(){const L=lib();if(st.client.name||st.make)L[st.pid]=pianoData();return JSON.stringify({app:'overtone',version:1,pianos:L},null,1);}
-$('pExport').onclick=()=>{const b=new Blob([exportText()],{type:'application/json'});const a=$('dl');a.href=URL.createObjectURL(b);a.download='overtone-pianos.json';a.click();};
+$('pExport').onclick=()=>{try{localStorage.setItem(LS+'.backup',Date.now());}catch(e){}banner('');const b=new Blob([exportText()],{type:'application/json'});const a=$('dl');a.href=URL.createObjectURL(b);a.download='overtone-pianos.json';a.click();};
 $('pCopy').onclick=async()=>{try{await navigator.clipboard.writeText(exportText());toast('Copied');}catch(e){$('pPaste').value=exportText();toast('Select the text below and copy it');}};
 function importText(t){try{const d=JSON.parse(t);const P=d.pianos||{};const L=lib();let n=0;for(const k in P){if(P[k]&&typeof P[k]==='object'){const id=P[k].pid||k;L[id]=Object.assign({},P[k],{pid:id});n++;}}lsSet(LS+'.pianos',L);renderPianos();toast('Imported '+n+' piano'+(n===1?'':'s'));}catch(e){toast('That is not an Overtone export');}}
 $('pImport').onclick=()=>importText($('pPaste').value);
@@ -1001,6 +1034,10 @@ $('pFile').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileR
 
 // ---- start ----
 syncInputs();recompute();renderSamples();renderLearn();drawPS();renderPianos();showLast();layoutVars();
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist();}catch(e){}
+if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost')){navigator.serviceWorker.register('sw.js').catch(()=>{});}
+(function(){const n=Object.keys(lib()).length;let last=0;try{last=+localStorage.getItem(LS+'.backup')||0;}catch(e){}
+  if(n>=3&&Date.now()-last>30*864e5)setTimeout(()=>banner('Reminder: '+n+' pianos are saved only on this phone. Back them up on the Clients tab (Download all).'),1500);})();
 {let sl=null;try{sl=localStorage.getItem(LS+'.slide');}catch(e){}setTimeout(()=>{goSlide(sl||'Piano',true);markDots();},50);}
 requestAnimationFrame(frame);
 window.addEventListener('resize',()=>{drawCurve();drawB();drawDev();drawOp();drawPS();});

@@ -13,10 +13,14 @@ A free piano tuning web app that measures each piano's inharmonicity and calcula
 - Temperaments, any A4, phone calibration, reference tone, mic level meter
 - Client log: client details, piano notes, visit notes and tuning history, backups
 
+- Works offline after the first visit (service worker + web app manifest); installable to the home screen
+- AudioWorklet capture, adaptive analysis load, follows pianos far off pitch, troubleshooting sample recorder
+
 ## Layout
 - `src/core.js`: DSP, inharmonicity, curve solver, beat analysis (runs in Node for tests)
 - `src/app.html`: the interface (core is inlined at build time)
 - `build.py`: builds `index.html`, the single file to host or open
+- `sw.js`, `manifest.json`, `icon-*.png`: offline support and install
 - `tests/`: synthetic piano audio generators and headless-browser tests
 
 ## Use
