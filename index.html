@@ -1022,8 +1022,10 @@ $('calReset').onclick=()=>{st.calC=0;persist();$('calTxt').textContent='Correcti
 const slides=[...document.querySelectorAll('#deck .slide')];
 $('dots').innerHTML=slides.map((s,i)=>'<button data-i="'+i+'">'+s.dataset.name+'</button>').join('');
 function curSlide(){const d=$('deck');const i=Math.round(d.scrollLeft/Math.max(1,d.clientWidth+10));return (slides[i]||slides[0]).dataset.name;}
-function markDots(){const n=curSlide();$('dots').querySelectorAll('button').forEach((b,i)=>b.classList.toggle('on',slides[i].dataset.name===n));try{localStorage.setItem(LS+'.slide',n);}catch(e){}}
-function goSlide(name,instant){const i=slides.findIndex(s=>s.dataset.name===name);if(i<0)return;$('deck').scrollTo({left:i*($('deck').clientWidth+10),behavior:instant?'auto':'smooth'});setTimeout(markDots,instant?0:350);}
+function markDots(){const n=curSlide();
+  if(uniOn&&n!=='Unison'&&performance.now()>progScroll){uniOn=false;preUni=null;$('tUni').classList.remove('on');uniRes=null;$('uniHint').textContent='turn on Unison, pull one mute';$('beatTxt').textContent='—';$('beatSub').textContent='Pull one mute and strike the note';}$('dots').querySelectorAll('button').forEach((b,i)=>b.classList.toggle('on',slides[i].dataset.name===n));try{localStorage.setItem(LS+'.slide',n);}catch(e){}}
+let progScroll=0;
+function goSlide(name,instant){progScroll=performance.now()+(instant?150:900);const i=slides.findIndex(s=>s.dataset.name===name);if(i<0)return;$('deck').scrollTo({left:i*($('deck').clientWidth+10),behavior:instant?'auto':'smooth'});setTimeout(markDots,instant?0:350);}
 $('deck').addEventListener('scroll',()=>{clearTimeout(markDots.t);markDots.t=setTimeout(markDots,80);},{passive:true});
 $('dots').onclick=e=>{const b=e.target.closest('button');if(b)goSlide(slides[+b.dataset.i].dataset.name);};
 
