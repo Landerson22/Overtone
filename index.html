@@ -811,7 +811,7 @@ $('kClose').onclick=()=>$('keyModal').classList.remove('show');
 $('keyModal').onclick=e=>{if(e.target.id==='keyModal')$('keyModal').classList.remove('show');};
 
 // ---- toggles ----
-let swMode='auto',autoAdv=false,raiseOn=false,uniOn=false,toneOn=false;const raise={};const raiseBuf={};const raiseHist=[];
+let preUni=null,swMode='auto',autoAdv=false,raiseOn=false,uniOn=false,toneOn=false;const raise={};const raiseBuf={};const raiseHist=[];
 function opCfg(){return {type:(PIANO_SIZES[st.type]||{}).grand?'grand':'upright',brk:st.brk,struts:st.struts,mid:st.op};}
 function overpullFor(k){ // TuneLab-style: weighted mean of the last 7 first readings, newest counts most
   const h=raiseHist.slice(-7);let sw=0,sc=0;h.forEach((c,i)=>{const w=i+1;sw+=w;sc+=w*c;});const avg=sw?sc/sw:0;
@@ -820,7 +820,7 @@ function tg(id,get,set){const b=$(id);const r=()=>b.classList.toggle('on',get())
 (function(){const b=$('tAuto'),L={auto:'Auto',step:'Step',off:'Manual'},N={auto:'step',step:'off',off:'auto'};
   const r=()=>{b.textContent=L[swMode];b.classList.toggle('on',swMode!=='off');};
   b.onclick=()=>{swMode=N[swMode];r();toast(swMode==='auto'?'Follows any note you play (step-by-step above C7)':swMode==='step'?'Only moves one note at a time':'Choose notes yourself with ‹ ›');};r();})();
-tg('tUni',()=>uniOn,v=>{uniOn=v;uniRes=null;$('uniHint').textContent=v?'listening for beats':'turn on Unison, pull one mute';if(v){goSlide('Unison');toast('Unison: pull one mute and strike the note');}else{$('beatTxt').textContent='—';$('beatSub').textContent='Pull one mute and strike the note';}});tg('tAdv',()=>autoAdv,v=>{autoAdv=v;if(v)toast('Moves to the next note after '+st.advT+' s in tune');});
+tg('tUni',()=>uniOn,v=>{uniOn=v;uniRes=null;$('uniHint').textContent=v?'listening for beats':'turn on Unison, pull one mute';if(v){const c0=curSlide();if(c0!=='Unison')preUni=c0;goSlide('Unison');toast('Unison: pull one mute and strike the note');}else{$('beatTxt').textContent='—';$('beatSub').textContent='Pull one mute and strike the note';if(preUni&&curSlide()==='Unison')goSlide(preUni);preUni=null;}});tg('tAdv',()=>autoAdv,v=>{autoAdv=v;if(v)toast('Moves to the next note after '+st.advT+' s in tune');});
 tg('tRaise',()=>raiseOn,v=>{raiseOn=v;toast(v?'Pitch raise on: overpull set by section ('+st.type+')':'Pitch raise off');});
 tg('tTone',()=>toneOn,v=>{toneOn=v;v?playTone():stopTone();});
 $('tFs').onclick=()=>{$('fs').classList.add('show');try{document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen().catch(()=>{});}catch(e){}};
