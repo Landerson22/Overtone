@@ -816,6 +816,11 @@ $('keyModal').onclick=e=>{if(e.target.id==='keyModal')$('keyModal').classList.re
 // ---- toggles ----
 let preUni=null,swMode='auto',autoAdv=false,raiseOn=false,uniOn=false,toneOn=false;const raise={};const raiseBuf={};const raiseHist=[];
 function opCfg(){return {type:(PIANO_SIZES[st.type]||{}).grand?'grand':'upright',brk:st.brk,struts:st.struts,mid:st.op};}
+function projOverpull(k){ // overpull a key has (if read) or would get, for the chart
+  if(raise[k]!=null)return raise[k];
+  if(raiseHist.length)return overpullFor(k);
+  const v=Object.values(st.evals);if(v.length<3)return null;const avg=v.reduce((a,b)=>a+b,0)/v.length;
+  if(avg>-2)return 0;const cap=k>=64?st.opMax*0.7:st.opMax;return Math.min(cap,-avg*overpullPct(k,opCfg())/100);}
 function overpullFor(k){ // TuneLab-style: weighted mean of the last 7 first readings, newest counts most
   const h=raiseHist.slice(-7);let sw=0,sc=0;h.forEach((c,i)=>{const w=i+1;sw+=w;sc+=w*c;});const avg=sw?sc/sw:0;
   if(avg>-2)return 0;const cap=k>=64?st.opMax*0.7:st.opMax;return Math.min(cap,-avg*overpullPct(k,opCfg())/100);}
@@ -824,7 +829,7 @@ function tg(id,get,set){const b=$(id);const r=()=>b.classList.toggle('on',get())
   const r=()=>{b.textContent=L[swMode];b.classList.toggle('on',swMode!=='off');};
   b.onclick=()=>{swMode=N[swMode];r();toast(swMode==='auto'?'Follows any note you play (step-by-step above C7)':swMode==='step'?'Only moves one note at a time':'Choose notes yourself with ‹ ›');};r();})();
 tg('tUni',()=>uniOn,v=>{uniOn=v;uniRes=null;$('uniHint').textContent=v?'listening for beats':'turn on Unison, pull one mute';if(v){const c0=curSlide();if(c0!=='Unison')preUni=c0;goSlide('Unison');toast('Unison: pull one mute and strike the note');}else{$('beatTxt').textContent='—';$('beatSub').textContent='Pull one mute and strike the note';if(preUni&&curSlide()==='Unison')goSlide(preUni);preUni=null;}});tg('tAdv',()=>autoAdv,v=>{autoAdv=v;if(v)toast('Moves to the next note after '+st.advT+' s in tune');});
-tg('tRaise',()=>raiseOn,v=>{raiseOn=v;toast(v?'Pitch raise on: overpull set by section ('+st.type+')':'Pitch raise off');});
+tg('tRaise',()=>raiseOn,v=>{raiseOn=v;setTimeout(drawMap,0);toast(v?'Pitch raise on: overpull set by section ('+st.type+')':'Pitch raise off');});
 tg('tTone',()=>toneOn,v=>{toneOn=v;v?playTone():stopTone();});
 $('tFs').onclick=()=>{$('fs').classList.add('show');try{document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen().catch(()=>{});}catch(e){}};
 $('fs').onclick=()=>{$('fs').classList.remove('show');try{document.fullscreenElement&&document.exitFullscreen();}catch(e){}};
@@ -1113,17 +1118,22 @@ function drawMap(){
   if(st.mapMode==='curve'){
     let mn=-10,mx=10;for(let k=1;k<=88;k++){mn=Math.min(mn,tOff[k]);mx=Math.max(mx,tOff[k]);}
     for(const k of ks){mn=Math.min(mn,tOff[k]+st.evals[k]);mx=Math.max(mx,tOff[k]+st.evals[k]);}
+    const PR=[];if(raiseOn)for(let k=1;k<=88;k++){const v=projOverpull(k);PR[k]=v;if(v!=null)mx=Math.max(mx,tOff[k]+v);}
     mn=Math.floor(mn/10)*10;mx=Math.ceil(mx/10)*10;const Y=v=>6+(1-(v-mn)/(mx-mn))*H;
     x.strokeStyle='#2a231e';for(let v=mn;v<=mx;v+=10){x.beginPath();x.moveTo(L,Y(v));x.lineTo(w-4,Y(v));x.stroke();x.fillStyle=COL.mute;x.textAlign='right';x.fillText((v>0?'+':'')+v,L-4,Y(v)+4);}
     x.strokeStyle=COL.mute;x.setLineDash([3,3]);x.beginPath();x.moveTo(L,Y(0));x.lineTo(w-4,Y(0));x.stroke();x.setLineDash([]);
     x.strokeStyle=COL.ink;x.lineWidth=2;x.beginPath();for(let k=1;k<=88;k++){k===1?x.moveTo(X(k),Y(tOff[k])):x.lineTo(X(k),Y(tOff[k]));}x.stroke();x.lineWidth=1;
+    if(raiseOn&&PR.some(v=>v)){x.strokeStyle=COL.ok;x.lineWidth=2;x.setLineDash([5,4]);x.beginPath();let f=true;
+      for(let k=1;k<=88;k++){const v=PR[k];if(v==null){f=true;continue;}const y=Y(tOff[k]+v);f?(x.moveTo(X(k),y),f=false):x.lineTo(X(k),y);}x.stroke();x.setLineDash([]);x.lineWidth=1;
+      for(let k=1;k<=88;k++)if(raise[k]){x.fillStyle=COL.ok;x.fillRect(X(k)-3,Y(tOff[k]+raise[k])-1,6,2);}}
     for(const k of ks){const v=st.evals[k],y0=Y(tOff[k]),y1=Y(tOff[k]+v);x.strokeStyle=col(v);x.beginPath();x.moveTo(X(k),y0);x.lineTo(X(k),y1);x.stroke();
       x.fillStyle=col(v);x.beginPath();x.arc(X(k),y1,Math.max(2.5,Math.min(4,bw/2)),0,7);x.fill();}
-    x.textAlign='left';x.fillStyle=COL.mute;x.fillText('line = target · dots = notes now',L+4,16);
+    x.textAlign='left';x.fillStyle=COL.mute;x.fillText(raiseOn?'dashed = overpull target':'line = target · dots = notes now',L+4,16);
   }else{
     const mid=6+H/2,sc=(H/2-4)/30;x.strokeStyle=COL.line;x.beginPath();x.moveTo(L,mid);x.lineTo(w-4,mid);x.stroke();
     x.fillStyle=COL.mute;x.textAlign='right';x.fillText('+30',L-4,14);x.fillText('0',L-4,mid+4);x.fillText('−30',L-4,6+H);
     for(const k of ks){const v=st.evals[k],cl=Math.max(-30,Math.min(30,v));x.fillStyle=col(v);const y1=mid-cl*sc;x.fillRect(L+(k-1)*bw+0.5,Math.min(mid,y1),Math.max(1,bw-1.5),Math.max(1.5,Math.abs(y1-mid)));}
+    if(raiseOn)for(let k=1;k<=88;k++){const v=projOverpull(k);if(!v)continue;x.fillStyle=COL.ok;x.fillRect(L+(k-1)*bw,mid-Math.min(30,v)*sc-1,Math.max(2,bw),2);}
   }
   x.textAlign='left';
   if(ks.length){const vals=ks.map(k=>st.evals[k]);const avg=vals.reduce((a,b)=>a+b,0)/vals.length;
