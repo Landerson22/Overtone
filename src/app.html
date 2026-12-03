@@ -247,6 +247,8 @@ header .pn{margin-left:4px}
   <h3>Target offset from equal temperament (cents)</h3>
   <div class="fig tall" id="cF"><canvas id="cC"></canvas></div>
   <p class="small" id="curveTxt"></p>
+  <div class="row" style="align-items:center"><div class="seg" id="curveMode" style="flex:0 0 auto"><button data-c="adjust">Keep adjusting</button><button data-c="locked">Locked</button></div>
+   <span class="small" id="lockTxt" style="flex:1 1 200px"></span></div>
   <div class="learn"><span class="small learnTxt"></span><button class="learnBtn">Use in curve</button></div>
  </div>
  <div class="card">
@@ -271,6 +273,7 @@ header .pn{margin-left:4px}
   </div>
  </div>
  <div class="card">
+  <p class="small lockNote" style="color:var(--warm);display:none">The curve is locked. Unlock it above to change these.</p>
   <h3>Interval weighting (custom curve)</h3>
   <p class="small">The curve is solved for all 88 notes by keeping these intervals as beatless as possible. Raise a weight to favour that interval.</p>
   <label class="f"><span>Octaves (2:1, 4:2, 6:3)<b id="wv-oct"></b></span><input type="range" id="w-oct" min="0" max="3" step="0.1"></label>
@@ -419,7 +422,7 @@ header .pn{margin-left:4px}
 const $=id=>document.getElementById(id);
 const DEF={a4:440,temp:'equal',root:0,custom:[0,0,0,0,0,0,0,0,0,0,0,0],weights:{oct:1,dbl:1,tw:1,fi:1,beat:0.5},xt:0,xb:0,
   calC:0,order:'break',brk:28,plain:28,struts:[],type:'console',pid:'',client:{name:'',phone:'',addr:''},make:'',serial:'',visits:[],vnotes:'',mute:'none',advT:1.2,tol:1,sens:12,op:22,opMax:15,resp:0.5,
-  measured:{},learned:{},evals:{},nudge:{},excl:{},pstr:{},mapMode:'curve',devUnit:'cents',devShow:['oct42','oct21','tw31','dbl41','fi32'],name:'My piano',notes:''};
+  measured:{},learned:{},evals:{},nudge:{},excl:{},pstr:{},mapMode:'curve',curveMode:'adjust',lockCurve:null,devUnit:'cents',devShow:['oct42','oct21','tw31','dbl41','fi32'],name:'My piano',notes:''};
 const breaks=()=>[...new Set([st.brk,st.plain])];
 function sampleKeys(){const s=new Set([1,8,13,20,25,32,37,44,49,56,61,68,73,76]);
   for(const b of [st.brk,st.plain,...st.struts]){if(b>1&&b<=88){s.add(b);s.add(b-1);}}
@@ -441,7 +444,8 @@ function recompute(){
   curve=computeCurve(Bs,{a4:st.a4,weights:st.weights,extraTreble:st.xt,extraBass:st.xb});
   const to=temperamentOffsets(st.temp,st.root,st.custom);
   tOff=new Float64Array(89);tF1=new Float64Array(89);
-  for(let k=1;k<=88;k++){tOff[k]=curve[k]+to[keyPc(k)]+(st.nudge[k]||0);tF1[k]=etFreq(k,st.a4)*Math.pow(2,tOff[k]/1200);}
+  const lk=st.curveMode==='locked'&&st.lockCurve&&st.lockCurve.length===89;
+  for(let k=1;k<=88;k++){tOff[k]=(lk?st.lockCurve[k]:curve[k]+to[keyPc(k)])+(st.nudge[k]||0);tF1[k]=etFreq(k,st.a4)*Math.pow(2,tOff[k]/1200);}
   drawCurve();drawB();drawDev();drawOp();updateNote();if(toneOn)playTone();
 }
 // device frequency for a true frequency
@@ -464,7 +468,7 @@ $('nav').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
   document.querySelectorAll('.view').forEach(v=>v.classList.toggle('act',v.id==='v-'+view));
   if(view==='measure'){if(!sampleKeys().includes(cur)||st.measured[cur])gotoNextSample(true);renderSamples();drawB();drawPS();}
   if(view==='curve'){drawCurve();drawDev();}if(view==='pianos')renderPianos();if(view==='setup'){drawOp();
-    $('diagTxt').textContent=running?('Audio: '+captureKind+' capture at '+ac.sampleRate+' Hz · analysis '+anaMs.toFixed(0)+' ms per frame'+(padFor<4?' (light mode for this phone)':'')+(Math.abs(pianoOff)>15?' · piano sits about '+pianoOff.toFixed(0)+'¢ off, note detection follows it':'')):'Start the mic to see audio details.';}
+    $('diagTxt').textContent=running?('Audio: '+captureKind+' capture at '+ac.sampleRate+' Hz'+(micProc.length?' · browser processing ON: '+micProc.join(', '):' · raw microphone')+' · analysis '+anaMs.toFixed(0)+' ms per frame'+(padFor<4?' (light mode for this phone)':'')+(Math.abs(pianoOff)>15?' · piano sits about '+pianoOff.toFixed(0)+'¢ off, note detection follows it':'')):'Start the mic to see audio details.';}
   window.scrollTo(0,0);});
 
 // ---- current note & order ----
@@ -473,11 +477,13 @@ function orderList(){const L=[];if(st.order==='chrom'){for(let k=1;k<=88;k++)L.p
   else if(st.order==='break'){for(let k=st.brk;k<=88;k++)L.push(k);for(let k=st.brk-1;k>=1;k--)L.push(k);}
   else{for(let k=33;k<=45;k++)L.push(k);for(let k=46;k<=88;k++)L.push(k);for(let k=32;k>=1;k--)L.push(k);}return L;}
 function step(d){const L=orderList();const i=L.indexOf(cur);setKey(L[Math.max(0,Math.min(L.length-1,i+d))]);}
-function setKey(k){if(k===cur)return;cur=k;resetNoteState();updateNote();}
+function setKey(k){if(k===cur)return;cur=k;
+  if(st.curveMode==='adjust'&&Object.keys(st.learned).length){mergeLearned();recompute();renderLearn();}
+  resetNoteState();updateNote();}
 function updateNote(){
   $('noteName').innerHTML=nameHTML(cur);
   const pr=raise[cur];
-  $('noteMeta').textContent=(st.a4!==440?'A4 = '+st.a4+' · ':'')+'Key '+cur+' · '+tF1[cur].toFixed(2)+' Hz · stretch '+(tOff[cur]>=0?'+':'')+tOff[cur].toFixed(1)+'¢';
+  $('noteMeta').textContent=(st.curveMode==='locked'?'Locked · ':'')+(st.a4!==440?'A4 = '+st.a4+' · ':'')+'Key '+cur+' · '+tF1[cur].toFixed(2)+' Hz · stretch '+(tOff[cur]>=0?'+':'')+tOff[cur].toFixed(1)+'¢';
   $('mNote').textContent=keyName(cur);
   $('muteTxt').textContent=muteText(cur);
   const nd=st.nudge[cur]||0;$('nudgeTxt').textContent='Target nudge '+(nd>0?'+':'')+nd.toFixed(1)+'¢ on '+keyName(cur);
@@ -523,7 +529,7 @@ $('tFs').onclick=()=>{$('fs').classList.add('show');try{document.documentElement
 $('fs').onclick=()=>{$('fs').classList.remove('show');try{document.fullscreenElement&&document.exitFullscreen();}catch(e){}};
 
 // ---- audio ----
-let captureKind='',anaMs=0,padFor=4,pianoOff=0;const recent=[];
+let micProc=[],captureKind='',anaMs=0,padFor=4,pianoOff=0;const recent=[];
 let ac=null,stream=null,buf=null,running=false,wake=null,timer=null,ring=null,ringN=1<<18,ringW=0,proc=null,mute0=null;
 function readRing(out,n){n=n||out.length;const s=ringW-n;for(let i=0;i<n;i++){const j=s+i;out[i]=j<0?0:ring[j&(ringN-1)];}return out;}
 async function startMic(){
@@ -531,7 +537,10 @@ async function startMic(){
   if(!window.isSecureContext||!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
     banner('The microphone needs a secure (https) page. Open Overtone from its https web address rather than as a local file.');return;}
   try{
-    stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+    stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false,voiceIsolation:false,channelCount:1}});
+    try{const t=stream.getAudioTracks()[0];await t.applyConstraints({echoCancellation:false,noiseSuppression:false,autoGainControl:false}).catch(()=>{});
+      const cs=t.getSettings();micProc=['echoCancellation','noiseSuppression','autoGainControl'].filter(k=>cs[k]===true);
+      if(micProc.length)setTimeout(()=>banner('This browser is still processing the microphone ('+micProc.join(', ')+'), which can make readings jump or pick wrong notes. Chrome on Android usually lets Overtone turn this off.'),500);}catch(e){}
   }catch(e){banner('Microphone blocked: '+(e&&e.message||e)+'. Allow microphone access for this site in your browser settings, then try again.');return;}
   ac=new (window.AudioContext||window.webkitAudioContext)();await ac.resume();
   const src=ac.createMediaStreamSource(stream);
@@ -557,6 +566,7 @@ $('micBtn').onclick=startMic;
 document.addEventListener('visibilitychange',async()=>{if(running&&document.visibilityState==='visible'){try{if(ac&&ac.state!=='running')await ac.resume();}catch(e){}try{if('wakeLock' in navigator)wake=await navigator.wakeLock.request('screen');}catch(e){}}});
 
 // ---- analysis state ----
+let lastMT=0;const ringC=[null,null,null,null];
 let lastM=null,shown=null,hist=[],ringAng=[0,0,0,0,0],lastSpec=null,detQ=[],inTuneSince=0,lastSound=0;
 let lastOnset=0,newStrike=false,strikes=[],lvlHist=[],uniRes=null,uniT=0,onsetW=0,learnBuf={},learnN=0,beatF=null;
 const uniBuf=new Float32Array(1<<17);
@@ -581,7 +591,7 @@ function analyse(){
   // note detection
   if(swMode!=='off'&&view!=='setup'&&!uniOn){
     const S2=spectrum(buf,16384,sr,2);lastSpec=S2;lastSpec.t=now;
-    const sh=Math.abs(pianoOff)>15?Math.pow(2,pianoOff/1200):1; // a piano far off pitch: look where its notes actually are
+    const sh=Math.abs(pianoOff)>40?Math.pow(2,pianoOff/1200):1; // a piano far off pitch: look where its notes actually are
     const tf=new Float64Array(89);for(let k=1;k<=88;k++)tf[k]=dev(tF1[k])*sh;
     const d=detectKey(S2,tf,Bs,cur);
     if(d&&d.k!==cur&&d.margin>6){
@@ -597,9 +607,13 @@ function analyse(){
   const S=spectrum(buf,N,sr,N>=16384?padFor:4);lastSpecTune=S;if(swMode==='off'||uniOn){lastSpec=S;lastSpec.t=now;}
   const snr=34-st.sens;
   if(view==='measure'){measureStep(S,f1,snr);}
-  const g=st.evals[cur]!=null?st.evals[cur]:pianoOff,gs=Math.abs(g)>60?g:0; // search around where this string probably is
-  const m0=measureNote(S,f1*Math.pow(2,gs/1200),Bs[cur],snr,100,st.excl[cur]);
+  // Only a key you picked yourself (Manual) during a pitch raise may read more than half a semitone off.
+  // Everywhere else a reading past 50 cents means another note is sounding, so it is never shown.
+  const farOK=raiseOn&&(swMode==='off'||Math.abs(pianoOff)>40);
+  const g=farOK?(st.evals[cur]!=null&&swMode==='off'?st.evals[cur]:pianoOff):0,gs=Math.abs(g)>40?g:0;
+  const m0=measureNote(S,f1*Math.pow(2,gs/1200),Bs[cur],snr,farOK?100:55,st.excl[cur]);
   const m=m0&&gs?(m0.cents+=gs,m0.partials.forEach(q=>{q.cents+=gs;q.target/=Math.pow(2,gs/1200);}),m0):m0;
+  if(m&&Math.abs(m.cents-(farOK?gs:0))>50&&!(farOK&&swMode==='off')){$('hintTxt').textContent='Closer to another note';return;}
   if(!m){return;}
   if(m.partials.filter(p=>p.ok).length<Math.min(2,partialsFor(f1,sr).length))return;
   let c=m.cents;
@@ -615,11 +629,13 @@ function analyse(){
   // pitch raise: first reading sets an overpull target
   if(raiseOn){
     if(raise[cur]==null){(raiseBuf[cur]=raiseBuf[cur]||[]).push(c);if(raiseBuf[cur].length>=4){const a=raiseBuf[cur].slice().sort((x,y)=>x-y)[2];
-      raiseHist.push(a);st.evals[cur]=Math.round(a*10)/10;raise[cur]=overpullFor(cur);updateNote();}}
+      raiseHist.push(a);st.evals[cur]=Math.round(a*10)/10;raise[cur]=overpullFor(cur);updateNote();
+      if(swMode==='off'||Math.abs(pianoOff)>40){const i=recent.indexOf(cur);if(i>=0)recent.splice(i,1);recent.push(cur);if(recent.length>10)recent.shift();
+        const v=recent.map(k=>st.evals[k]).filter(x=>x!=null).sort((x,y)=>x-y);if(v.length)pianoOff=v[Math.floor(v.length/2)];}}}
     if(raise[cur]!=null){c-=raise[cur];m.partials.forEach(p=>p.cents-=raise[cur]);}
   }
   let al=0.6-0.48*st.resp;if(shown!=null&&Math.abs(shown)<3)al*=0.6;
-  lastM=m;shown=shown==null?c:shown+al*(c-shown);
+  lastM=m;lastMT=performance.now();shown=shown==null?c:shown+al*(c-shown);
   hist.push({t:now,c});
   let avgNote='';
   if(f1>1000){ // treble: average each strike, show the mean of the last few strikes
@@ -629,7 +645,7 @@ function analyse(){
     if(ms.length){shown=ms.reduce((a,b)=>a+b,0)/ms.length;avgNote=' · avg of '+ms.length+' strike'+(ms.length>1?'s':'');}
   }
   if(!raiseOn&&hist.length>=3){st.evals[cur]=Math.round(shown*10)/10;}
-  if(hist.length===3){const i=recent.indexOf(cur);if(i>=0)recent.splice(i,1);recent.push(cur);if(recent.length>10)recent.shift();
+  if(hist.length===3&&swMode==='off'){const i=recent.indexOf(cur);if(i>=0)recent.splice(i,1);recent.push(cur);if(recent.length>10)recent.shift();
     const v=recent.map(k=>st.evals[k]).filter(x=>x!=null).sort((a,b)=>a-b);if(v.length)pianoOff=v[Math.floor(v.length/2)];}
   const ce=$('centsTxt');ce.textContent=(shown>0?'+':shown<0?'−':'')+Math.abs(shown).toFixed(1);
   const ok=Math.abs(shown)<=st.tol;ce.className='cents '+(ok?'ok':'off');
@@ -686,10 +702,11 @@ function unisonStep(m,f1,sr){
   $('beatSub').textContent='At partial '+best.p.n+' · strings about '+dc.toFixed(1)+'¢ apart'+dir;
 }
 function renderLearn(){const n=Object.keys(st.learned).length;
-  document.querySelectorAll('.learnTxt').forEach(e=>e.textContent=n?'Learned while tuning: '+n+' note'+(n>1?'s':'')+'. Use them to refine the curve between passes.':'While you tune, Overtone measures each note and lists it here for the next pass.');
+  document.querySelectorAll('.learnTxt').forEach(e=>e.textContent=n?'Learned while tuning: '+n+' note'+(n>1?'s':'')+(st.curveMode==='locked'?'. Saved for when you unlock the curve.':'. Added to the curve when you move to the next note.'):'While you tune, Overtone measures each note and lists it here for the next pass.');
   document.querySelectorAll('.learnBtn').forEach(b=>b.disabled=!n);saveSoon();}
-document.querySelectorAll('.learnBtn').forEach(b=>b.onclick=()=>{let n=0;for(const k in st.learned){const v=st.learned[k];st.measured[k]=st.measured[k]?Math.sqrt(st.measured[k]*v):v;n++;}
-  st.learned={};recompute();renderLearn();renderSamples();persist();toast('Curve updated with '+n+' notes');});
+function mergeLearned(){let n=0;for(const k in st.learned){const v=st.learned[k];st.measured[k]=st.measured[k]?Math.sqrt(st.measured[k]*v):v;n++;}st.learned={};return n;}
+document.querySelectorAll('.learnBtn').forEach(b=>b.onclick=()=>{const n=mergeLearned();
+  recompute();renderLearn();renderSamples();persist();toast(st.curveMode==='locked'?'Saved '+n+' notes. The curve stays locked until you unlock it':'Curve updated with '+n+' notes');});
 
 // ---- measurement ----
 function gotoNextSample(force){const k=sampleKeys().find(k=>!st.measured[k]);if(k&&(force||!st.measured[cur]))setKey(k);}
@@ -750,16 +767,20 @@ $('dots').onclick=e=>{const b=e.target.closest('button');if(b)goSlide(slides[+b.
 function drawStrobe(dt,id){
   const {x,w,h}=fitCanvas($(id||'strobeC'));x.clearRect(0,0,w,h);
   const cx=w/2,cy=h/2,R=Math.min(w,h)/2-4;
-  const parts=lastM&&shown!=null?lastM.partials.filter(p=>p.ok).slice(0,4):[];
-  const rings=4;
-  for(let i=0;i<rings;i++){
-    const r1=R*(0.6+i*0.13),r0=r1-R*0.095;const p=parts[i];
-    if(p&&dt){const v=Math.max(-3,Math.min(3,p.cents*0.35));ringAng[i]+=v*dt*2*Math.PI/ (i+3);}
-    const seg=12+i*6,a0=ringAng[i];
-    const on=!!p,ok=p&&Math.abs(p.cents)<=st.tol;
-    x.fillStyle=on?(ok?COL.ok:COL.ink):'#2a231e';
+  // one ring per overtone of this note (inner = lowest); a ring lights only while that overtone is heard now
+  const fresh=lastM&&shown!=null&&performance.now()-lastMT<300;
+  const ns=partialsFor(dev(tF1[cur]),ac?ac.sampleRate:48000).filter(n=>!(st.excl[cur]||[]).includes(n)).slice(0,4);
+  for(let i=0;i<4;i++){
+    const r1=R*(0.6+i*0.13),r0=r1-R*0.095,n=ns[i];
+    const p=fresh&&n?lastM.partials.find(q=>q.n===n&&q.ok):null;
+    if(p){ringC[i]=ringC[i]==null?p.cents:ringC[i]+0.3*(p.cents-ringC[i]);
+      // like a real strobe: speed follows the error; 1 cent ≈ 1 segment every 2 s, never faster than ~1 turn/s
+      const rev=Math.max(-0.9,Math.min(0.9,ringC[i]*0.045));if(dt)ringAng[i]+=rev*dt*2*Math.PI;}else ringC[i]=null;
+    const seg=12+i*6,a0=ringAng[i],ok=p&&Math.abs(ringC[i])<=st.tol;
+    const lvl=p?Math.max(0.35,Math.min(1,(p.db-(lastSpecTune?lastSpecTune.floor:-90))/45)):1;
+    x.fillStyle=p?(ok?COL.ok:COL.ink):'#2a231e';x.globalAlpha=lvl;
     for(let s=0;s<seg;s++){const a=a0+s*2*Math.PI/seg,b=a+Math.PI/seg;
-      x.beginPath();x.arc(cx,cy,r1,a,b);x.arc(cx,cy,r0,b,a,true);x.closePath();x.globalAlpha=on?Math.min(1,0.35+(p.db-(lastSpec?lastSpec.floor:-90))/60):1;x.fill();}
+      x.beginPath();x.arc(cx,cy,r1,a,b);x.arc(cx,cy,r0,b,a,true);x.closePath();x.fill();}
     x.globalAlpha=1;
   }
 }
@@ -854,6 +875,15 @@ $('mapC').addEventListener('click',e=>{const r=$('mapC').getBoundingClientRect()
 function segInit(id,key,attr,cb){const el=$(id);const r=()=>el.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset[attr]===st[key]));
   el.onclick=e=>{const b=e.target.closest('button');if(!b)return;st[key]=b.dataset[attr];r();persist();cb();};r();return r;}
 const segMap=segInit('mapMode','mapMode','m',()=>drawMap());
+function lockUI(){const L=st.curveMode==='locked';
+  $('lockTxt').textContent=L?'Targets are frozen. New measurements are still saved and used only if you unlock.':'The curve updates as Overtone learns this piano, each time you move to another note.';
+  document.querySelectorAll('.lockNote').forEach(e=>e.style.display=L?'block':'none');
+  ['temp','root','wReset','w-oct','w-tw','w-dbl','w-fi','w-beat','w-xt','w-xb'].forEach(id=>{const e=$(id);if(e)e.disabled=L;});
+  document.querySelectorAll('#offs input').forEach(e=>e.disabled=L);}
+const segCurve=segInit('curveMode','curveMode','c',()=>{
+  if(st.curveMode==='locked'){const to=temperamentOffsets(st.temp,st.root,st.custom);st.lockCurve=[0];for(let k=1;k<=88;k++)st.lockCurve.push(curve[k]+to[keyPc(k)]);toast('Curve locked');}
+  else{st.lockCurve=null;mergeLearned();renderLearn();toast('Curve unlocked: it will keep adjusting');}
+  lockUI();recompute();persist();});
 const segDev=segInit('devUnit','devUnit','u',()=>drawDev());
 $('clrEval').onclick=()=>{st.evals={};persist();};
 function chart(c,ys,opt){ // generic key chart
@@ -933,7 +963,7 @@ function syncInputs(){
   $('order').value=st.order;$('brk').value=st.brk;$('plain').value=st.plain;document.querySelectorAll('.sizeSel').forEach(e=>e.value=st.type);$('mute').value=st.mute;
   document.querySelectorAll('.strut').forEach((e,i)=>e.value=st.struts[i]||0);
   $('opMax').value=st.opMax;$('opmv').textContent=st.opMax;$('resp').value=st.resp;$('respv').textContent=st.resp<0.34?'fast':st.resp<0.67?'balanced':'steady';
-  if(typeof segMap==='function'){segMap();segDev();}$('advT').value=st.advT;$('advv').textContent=st.advT;$('tol').value=st.tol;$('tolv').textContent=st.tol;
+  if(typeof segMap==='function'){segMap();segDev();segCurve();lockUI();}$('advT').value=st.advT;$('advv').textContent=st.advT;$('tol').value=st.tol;$('tolv').textContent=st.tol;
   $('sens').value=st.sens;$('sensv').textContent=st.sens;$('op').value=st.op;$('opv').textContent=st.op;
   $('calTxt').textContent='Correction: '+(+st.calC).toFixed(2)+' cents';syncClient();
 }
@@ -978,12 +1008,13 @@ $('prReset').onclick=()=>{for(const k in raise)delete raise[k];for(const k in ra
 function lib(){return lsGet(LS+'.pianos')||{};}
 const esc=t=>String(t==null?'':t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function label(p){p=p||st;const c=(p.client&&p.client.name)||'';const m=p.make||'';return (c&&m?c+' · '+m:c||m||p.name||'Unnamed piano');}
-function pianoData(){const {pid,client,make,serial,visits,measured,learned,brk,plain,struts,type,nudge,excl,pstr,a4,temp,root,custom,weights,xt,xb,notes}=st;
-  return JSON.parse(JSON.stringify({pid,client,make,serial,visits,measured,learned,brk,plain,struts,type,nudge,excl,pstr,a4,temp,root,custom,weights,xt,xb,notes,name:label(),saved:new Date().toLocaleString()}));}
+function pianoData(){const {curveMode,lockCurve,pid,client,make,serial,visits,measured,learned,brk,plain,struts,type,nudge,excl,pstr,a4,temp,root,custom,weights,xt,xb,notes}=st;
+  return JSON.parse(JSON.stringify({curveMode,lockCurve,pid,client,make,serial,visits,measured,learned,brk,plain,struts,type,nudge,excl,pstr,a4,temp,root,custom,weights,xt,xb,notes,name:label(),saved:new Date().toLocaleString()}));}
 function loadPiano(p,fresh){p=Object.assign({learned:{},nudge:{},excl:{},pstr:{},struts:[],visits:[],client:{name:'',phone:'',addr:''},make:'',serial:''},p);
   if(!p.client.name&&p.name&&!p.make)p.client={name:p.name,phone:'',addr:''}; // older saves
   if(!PIANO_SIZES[p.type])p.type=p.type==='grand'?'grand':'console';if(!p.pid)p.pid='p'+Date.now().toString(36);
   const keep={calC:st.calC,order:st.order,mute:st.mute,advT:st.advT,tol:st.tol,sens:st.sens,op:st.op,opMax:st.opMax,resp:st.resp,mapMode:st.mapMode,devUnit:st.devUnit,devShow:st.devShow};
+  if(!p.curveMode)p.curveMode='adjust';
   st=Object.assign(JSON.parse(JSON.stringify(DEF)),p,keep,{weights:Object.assign({},DEF.weights,p.weights||{}),evals:{},vnotes:''});
   for(const k in raise)delete raise[k];for(const k in raiseBuf)delete raiseBuf[k];raiseHist.length=0;
   syncInputs();recompute();persist();renderSamples();renderLearn();drawPS();renderPianos();showLast();}
