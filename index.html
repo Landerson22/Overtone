@@ -168,6 +168,26 @@ details.adv[open]>summary{margin-bottom:12px;color:var(--ink)}
 .keys{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
 .keys button{min-height:40px;padding:0;font-size:14px}
 
+/* ---- landscape phone: strobe on the left, everything else on the right, tabs on a side rail ---- */
+@media (orientation:landscape) and (max-height:600px){
+  header{padding:calc(2px + var(--safe-t)) 12px 2px calc(84px + env(safe-area-inset-left,0px))}
+  header h1{font-size:18px}header button{min-height:34px}
+  nav{top:0;bottom:0;right:auto;width:76px;grid-template-columns:1fr;grid-auto-rows:1fr;border-top:0;border-right:1px solid var(--line);padding:var(--safe-t) 0 var(--safe-b) env(safe-area-inset-left,0px)}
+  nav button{min-height:0;font-size:12px}nav button.act{box-shadow:inset 3px 0 0 var(--ok)}
+  main{max-width:none;margin-left:calc(76px + env(safe-area-inset-left,0px));padding:10px 16px 16px}
+  body.tuning main{padding:4px 12px 0}
+  .tw{display:grid;height:calc(100dvh - var(--hdr,40px) - 6px);min-height:300px;gap:5px 14px;
+    grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);grid-template-rows:auto auto auto auto auto minmax(0,1fr) auto;
+    grid-template-areas:"banner banner" "stage lvl" "stage info" "stage scale" "stage toggles" "stage deck" "stage dots"}
+  .tbanner{grid-area:banner}.lvl{grid-area:lvl;margin:2px 0}.stage{grid-area:stage;min-height:0;height:100%}
+  .info{grid-area:info}.scale{grid-area:scale}.tw .toggles{grid-area:toggles}.deck{grid-area:deck;flex:none;height:auto;min-height:0}.dots{grid-area:dots}
+  .stage .strobe{height:100%;max-height:100%}
+  .nav-arrow{width:44px;min-height:52px;top:auto;bottom:2px;transform:none}
+  .readout .note{font-size:clamp(36px,9vh,60px)}.readout .cents{font-size:clamp(26px,7vh,44px)}
+  .slide{padding:6px 10px}
+  .modal .sheet{max-height:92vh}
+  .toast{bottom:12px}
+}
 @media(prefers-reduced-motion:reduce){.toast{transition:none}}
 </style>
 </head>
@@ -364,7 +384,7 @@ details.adv[open]>summary{margin-bottom:12px;color:var(--ink)}
    <p class="small" id="diagTxt"></p>
   </div>
  </details>
- <div class="card small" style="margin-top:12px">Overtone version <b>2026-12-03 20:20</b>. Screen stays awake while the mic is on. Everything is stored on this device only.</div>
+ <div class="card small" style="margin-top:12px">Overtone version <b>2026-12-03 20:46</b>. Screen stays awake while the mic is on. Everything is stored on this device only.</div>
 </section>
 
 <!-- PIANOS -->
@@ -855,7 +875,7 @@ const COL={ink:'#f3ecdf',mute:'#a99d8e',line:'#3a312b',felt:'#d8453b',ok:'#3fc1b
 
 // ---- tabs ----
 let view='tune';
-function layoutVars(){const r=document.documentElement.style;r.setProperty('--hdr',document.querySelector('header').offsetHeight+'px');r.setProperty('--navh',$('nav').offsetHeight+'px');document.body.classList.toggle('tuning',view==='tune');}
+function layoutVars(){const r=document.documentElement.style;r.setProperty('--hdr',document.querySelector('header').offsetHeight+'px');r.setProperty('--navh',($('nav').offsetWidth<200?0:$('nav').offsetHeight)+'px');document.body.classList.toggle('tuning',view==='tune');}
 window.addEventListener('resize',layoutVars);
 $('nav').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;view=b.dataset.v;layoutVars();
   document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('act',x===b));
@@ -1045,7 +1065,7 @@ function analyse(){
   if(!raiseOn&&hist.length>=3&&Math.abs(shown)<=50){st.evals[cur]=Math.round(shown*10)/10;}
   if(hist.length===3&&swMode==='off'){const i=recent.indexOf(cur);if(i>=0)recent.splice(i,1);recent.push(cur);if(recent.length>10)recent.shift();
     const v=recent.map(k=>st.evals[k]).filter(x=>x!=null).sort((a,b)=>a-b);if(v.length)pianoOff=v[Math.floor(v.length/2)];}
-  const ce=$('centsTxt');ce.textContent=(shown>0?'+':shown<0?'−':'')+Math.abs(shown).toFixed(1);
+  const ce=$('centsTxt');const r10=Math.round(shown*10)/10;ce.textContent=(r10>0?'+':r10<0?'−':'')+Math.abs(r10).toFixed(1);
   const ok=Math.abs(shown)<=st.tol;ce.className='cents '+(ok?'ok':'off');
   const fc=$('fsCents');fc.textContent=ce.textContent;fc.className=ce.className;
   $('hintTxt').textContent=(ok?'In tune':(shown<0?'Flat · tighten':'Sharp · loosen'));
