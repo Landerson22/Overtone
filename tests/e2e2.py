@@ -7,7 +7,8 @@ async def main():
         b=await p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream','--use-file-for-fake-audio-capture=/home/claude/overtone/test2.wav'])
         pg=await b.new_page(viewport={'width':390,'height':844},device_scale_factor=2)
         errs=[];pg.on('pageerror',lambda e:errs.append(str(e)))
-        await pg.goto('http://localhost:8766/index.html')
+        await pg.goto('http://localhost:8766/index.html');await asyncio.sleep(0.4)
+        if await pg.is_visible('#wOk'): await pg.click('#wOk')
         await pg.click('#micBtn')
         uni=False
         for i in range(44):

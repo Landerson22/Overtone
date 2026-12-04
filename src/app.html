@@ -150,6 +150,14 @@ header .pn{margin-left:4px}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:flex-end;justify-content:center;z-index:8}
 .modal.show{display:flex}
 .modal .sheet{background:var(--panel);border-radius:16px 16px 0 0;width:100%;max-width:760px;max-height:75vh;overflow:auto;padding:14px 14px calc(14px + var(--safe-b))}
+details.adv{margin-top:12px}
+details.adv>summary{list-style:none;cursor:pointer;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;min-height:44px;font-weight:600;color:var(--mute)}
+details.adv>summary::-webkit-details-marker{display:none}
+details.adv>summary::after{content:'＋';float:right;color:var(--mute)}details.adv[open]>summary::after{content:'－'}
+details.adv[open]>summary{margin-bottom:12px;color:var(--ink)}
+.welcome{position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:15;display:flex;align-items:center;justify-content:center;padding:20px}
+.welcome .card{max-width:420px}.welcome ol{padding-left:22px;margin:8px 0 14px}.welcome li{margin-bottom:8px}
+#pn{cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
 .sizeBtn{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:4px 10px;min-height:56px;margin-top:2px}
 .sizeBtn svg{flex:none;width:64px;height:52px}
 .sizes{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
@@ -175,7 +183,7 @@ header .pn{margin-left:4px}
   <div class="lvl" title="Microphone level"><i id="lvlI"></i><b id="lvlB"></b></div>
   <div class="stage">
    <button class="nav-arrow l" id="prevBtn" aria-label="Previous note">‹</button>
-   <div class="strobe" id="noteBox" role="button" tabindex="0" aria-label="Strobe. Tap to choose a note">
+   <div class="strobe" id="noteBox" role="button" tabindex="0" aria-label="Strobe. Tap to start, then tap to choose a note">
     <canvas id="strobeC"></canvas>
     <div class="readout">
      <div class="note" id="noteName">A<sub>4</sub></div>
@@ -223,124 +231,140 @@ header .pn{margin-left:4px}
 
 <!-- MEASURE -->
 <section class="view" id="v-measure">
- <h2>Measure inharmonicity</h2>
- <p class="small">Play each sample note firmly, one at a time, and let it ring. Overtone reads its overtones, works out how stiff the string is, and builds this piano's own stretch curve. Mute the unisons so only one string sounds if you can. It takes about a minute and is saved with the piano.</p>
+ <h2>Measure this piano</h2>
+ <p class="small">Play each note below firmly and let it ring, with the other strings of that note muted if you can. Overtone listens to how its overtones sit and builds a curve for this exact piano. About a minute; it saves with the piano.</p>
  <div class="card">
   <div class="row"><div><div class="note" id="mNote" style="font-size:48px">A0</div></div>
-   <div style="flex:2"><div id="mStatus" class="hint">Start the mic, then play the highlighted note.</div><div class="bar" style="margin-top:8px"><i id="mBar"></i></div></div></div>
+   <div style="flex:2"><div id="mStatus" class="hint">Start the mic, then play the highlighted note.</div><div class="bar" style="margin-top:8px"><i id="mBar"></i></div><div class="small" id="mProg" style="margin-top:6px"></div></div></div>
  </div>
  <div class="samples" id="samples"></div>
+ <p class="small" style="margin:8px 2px 0">Tap any note to measure it (again). A red outline means its reading looked odd: measure it once more.</p>
  <div class="card learn" style="margin-top:12px"><span class="small learnTxt"></span><button class="learnBtn">Use in curve</button></div>
  <div class="row" style="margin-top:12px">
-  <button id="mAddCur">Measure another key…</button>
+  <button id="mAddCur">Measure a different key…</button>
   <button id="mClear" class="danger">Clear measurements</button>
  </div>
- <div class="card" style="margin-top:12px">
-  <h3>Inharmonicity (log scale) · dots measured, line used, red ring = check this note</h3>
-  <div class="fig tall" id="bF"><canvas id="bC"></canvas></div>
-  <p class="small" id="bTxt"></p>
- </div>
- <div class="card">
-  <h3>Partial strengths per key (brighter = louder), learned while tuning</h3>
-  <div class="fig tall" id="psF"><canvas id="psC"></canvas></div>
-  <p class="small">Dark gaps in a row of bright cells are weak or missing overtones, often where false beats and jumpy readings come from. Ignore those partials on the Tune screen.</p>
- </div>
+ <details class="adv" data-draw="b">
+  <summary>Details for experts</summary>
+  <div class="card">
+   <h3>String stiffness (inharmonicity, log scale): dots measured, line used</h3>
+   <div class="fig tall" id="bF"><canvas id="bC"></canvas></div>
+   <p class="small" id="bTxt"></p>
+  </div>
+  <div class="card">
+   <h3>Overtone strength per key (brighter = louder)</h3>
+   <div class="fig tall" id="psF"><canvas id="psC"></canvas></div>
+   <p class="small">Dark gaps in a column are weak or missing overtones, often where false beats and jumpy readings come from. You can ignore a partial on a note from the Tune screen's Partials chart.</p>
+  </div>
+ </details>
 </section>
 
 <!-- CURVE -->
 <section class="view" id="v-curve">
- <h2>Tuning curve</h2>
+ <h2>Pitch & curve</h2>
  <div class="card">
-  <h3>Target offset from equal temperament (cents)</h3>
+  <h3>Pitch</h3>
+  <div class="grid2">
+   <label class="f"><span>A4 (Hz)</span><input type="number" id="a4" step="0.1" min="380" max="470" value="440"></label>
+   <label class="f"><span>Or cents from A440</span><input type="number" id="a4c" step="1" min="-250" max="115" value="0"></label>
+  </div>
+  <div class="row"><button id="a4Match">Match piano's current pitch</button><button id="a4Reset">Back to A440</button></div>
+  <p class="small" id="a4Txt" style="margin:6px 0 0">Too flat to bring up safely in one visit? Tune it lower for now; the whole piano stays in tune with itself. Saved with the piano.</p>
+ </div>
+ <div class="card">
+  <h3>Stretch curve for this piano</h3>
   <div class="fig tall" id="cF"><canvas id="cC"></canvas></div>
   <p class="small" id="curveTxt"></p>
   <div class="row" style="align-items:center"><div class="seg" id="curveMode" style="flex:0 0 auto"><button data-c="adjust">Keep adjusting</button><button data-c="locked">Locked</button></div>
    <span class="small" id="lockTxt" style="flex:1 1 200px"></span></div>
   <div class="learn"><span class="small learnTxt"></span><button class="learnBtn">Use in curve</button></div>
  </div>
- <div class="card">
-  <div class="row" style="justify-content:space-between"><h3 style="margin:0;flex:1 1 auto">How the intervals will sound</h3>
-   <div class="seg" id="devUnit" style="flex:0 0 auto"><button data-u="cents">Cents</button><button data-u="beats">Beats/s</button></div></div>
-  <div class="fig tall" id="dF" style="margin-top:8px"><canvas id="dC"></canvas></div>
-  <div class="legend" id="devLeg"></div>
-  <p class="small">Zero is beatless. Above the line the interval is wide, below it is narrow. Plotted at the lower note of each interval. Move the weight sliders and watch these flatten where you care most.</p>
- </div>
- <div class="card">
-  <div class="grid2">
-   <label class="f"><span>Pitch A4 (Hz)</span><input type="number" id="a4" step="0.1" min="380" max="470" value="440"></label>
-   <label class="f"><span>Or offset from A440 (cents)</span><input type="number" id="a4c" step="1" min="-250" max="115" value="0"></label>
-   <div style="grid-column:1/-1"><div class="row"><button id="a4Match">Match piano's current pitch</button><button id="a4Reset">Back to A440</button></div>
-   <p class="small" id="a4Txt" style="margin:6px 0 0">Use a lower pitch when a piano is too far flat to bring up safely in one visit. The whole curve moves together, so it still sounds in tune with itself. It saves with the piano and is logged with each tuning.</p></div>
-   <label class="f"><span>Temperament</span><select id="temp"></select></label>
-   <label class="f"><span>Temperament key (root)</span><select id="root"></select></label>
+ <details class="adv" data-draw="dev">
+  <summary>Fine-tune the curve (temperament, interval weights)</summary>
+  <div class="card">
+   <p class="small lockNote" style="color:var(--warm);display:none">The curve is locked. Unlock it above to change these.</p>
+   <div class="grid2">
+    <label class="f"><span>Temperament</span><select id="temp"></select></label>
+    <label class="f"><span>Temperament key</span><select id="root"></select></label>
+   </div>
+   <div id="customBox" style="display:none">
+    <h3>Custom offsets (cents from equal)</h3>
+    <div class="offs" id="offs"></div>
+   </div>
   </div>
-  <div id="customBox" style="display:none">
-   <h3>Custom offsets (cents from equal)</h3>
-   <div class="offs" id="offs"></div>
+  <div class="card">
+   <div class="row" style="justify-content:space-between"><h3 style="margin:0;flex:1 1 auto">How the intervals will sound</h3>
+    <div class="seg" id="devUnit" style="flex:0 0 auto"><button data-u="cents">Cents</button><button data-u="beats">Beats/s</button></div></div>
+   <div class="fig tall" id="dF" style="margin-top:8px"><canvas id="dC"></canvas></div>
+   <div class="legend" id="devLeg"></div>
+   <p class="small">Zero is beatless; above the line is wide, below is narrow. Move the sliders below and watch these flatten where you care most.</p>
   </div>
- </div>
- <div class="card">
-  <p class="small lockNote" style="color:var(--warm);display:none">The curve is locked. Unlock it above to change these.</p>
-  <h3>Interval weighting (custom curve)</h3>
-  <p class="small">The curve is solved for all 88 notes by keeping these intervals as beatless as possible. Raise a weight to favour that interval.</p>
-  <label class="f"><span>Octaves (2:1, 4:2, 6:3)<b id="wv-oct"></b></span><input type="range" id="w-oct" min="0" max="3" step="0.1"></label>
-  <label class="f"><span>Twelfths & nineteenths<b id="wv-tw"></b></span><input type="range" id="w-tw" min="0" max="3" step="0.1"></label>
-  <label class="f"><span>Double & triple octaves<b id="wv-dbl"></b></span><input type="range" id="w-dbl" min="0" max="3" step="0.1"></label>
-  <label class="f"><span>Fifths & fourths<b id="wv-fi"></b></span><input type="range" id="w-fi" min="0" max="3" step="0.1"></label>
-  <label class="f"><span>Beat-rate emphasis (higher favours treble)<b id="wv-beat"></b></span><input type="range" id="w-beat" min="0" max="1.5" step="0.05"></label>
-  <label class="f"><span>Extra treble stretch at C8 (cents)<b id="wv-xt"></b></span><input type="range" id="w-xt" min="-15" max="25" step="1"></label>
-  <label class="f"><span>Extra bass stretch at A0 (cents)<b id="wv-xb"></b></span><input type="range" id="w-xb" min="-25" max="15" step="1"></label>
-  <button id="wReset">Reset to defaults</button>
- </div>
+  <div class="card">
+   <h3>Interval weights</h3>
+   <p class="small">The curve keeps these intervals as clean as possible across all 88 notes. Raise a weight to favour that interval.</p>
+   <label class="f"><span>Octaves (2:1, 4:2, 6:3)<b id="wv-oct"></b></span><input type="range" id="w-oct" min="0" max="3" step="0.1"></label>
+   <label class="f"><span>Twelfths & nineteenths<b id="wv-tw"></b></span><input type="range" id="w-tw" min="0" max="3" step="0.1"></label>
+   <label class="f"><span>Double & triple octaves<b id="wv-dbl"></b></span><input type="range" id="w-dbl" min="0" max="3" step="0.1"></label>
+   <label class="f"><span>Fifths & fourths<b id="wv-fi"></b></span><input type="range" id="w-fi" min="0" max="3" step="0.1"></label>
+   <label class="f"><span>Favour the treble (beat-rate emphasis)<b id="wv-beat"></b></span><input type="range" id="w-beat" min="0" max="1.5" step="0.05"></label>
+   <label class="f"><span>Extra treble stretch at C8 (cents)<b id="wv-xt"></b></span><input type="range" id="w-xt" min="-15" max="25" step="1"></label>
+   <label class="f"><span>Extra bass stretch at A0 (cents)<b id="wv-xb"></b></span><input type="range" id="w-xb" min="-25" max="15" step="1"></label>
+   <button id="wReset">Reset to defaults</button>
+  </div>
+ </details>
 </section>
 
 <!-- SETUP -->
 <section class="view" id="v-setup">
  <h2>Setup</h2>
  <div class="card">
-  <h3>Calibrate this phone</h3>
-  <p class="small">Phone clocks can be off by a cent or two. Play a trusted reference (tuning fork, calibrated tone generator) and Overtone corrects for it.</p>
-  <div class="grid2"><label class="f"><span>Reference (Hz)</span><input type="number" id="calRef" value="440" step="0.01"></label>
-   <div><button id="calBtn" style="width:100%;margin-top:22px">Calibrate (3 s)</button></div></div>
-  <div class="row small"><span id="calTxt">Correction: 0.00 cents</span><button id="calReset" style="flex:0 0 auto">Reset</button></div>
- </div>
- <div class="card">
-  <h3>This piano's structure</h3>
-  <p class="small">The size sets how stiff the strings are likely to be before you measure anything, and fills in typical break positions. Then check the breaks against the piano itself. Stiffness jumps where the strings change, so Overtone never blends measurements across these breaks, adds sample notes on both sides of each one, and sets overpull by section.</p>
+  <h3>This piano</h3>
+  <div class="f"><span class="small">Size (sets typical stiffness and breaks)</span><button class="sizeBtn" type="button"></button></div>
+  <p class="small">Then check the breaks against the piano. Overtone never blends measurements across them and sets pitch-raise overpull by section.</p>
   <div class="grid2">
-   <div class="f"><span class="small">Piano size</span><button class="sizeBtn" type="button"></button></div>
    <label class="f"><span>Bass-bridge break (first note on the long bridge)</span><select id="brk"></select></label>
-   <label class="f"><span>First plain-wire note (wound → plain)</span><select id="plain"></select></label>
-   <label class="f"><span>Treble strut break 1 (first note after it)</span><select class="strut" data-i="0"></select></label>
+   <label class="f"><span>First plain-wire note</span><select id="plain"></select></label>
+   <label class="f"><span>Strut break 1 (first note after it)</span><select class="strut" data-i="0"></select></label>
    <label class="f"><span>Strut break 2</span><select class="strut" data-i="1"></select></label>
    <label class="f"><span>Strut break 3</span><select class="strut" data-i="2"></select></label>
   </div>
  </div>
  <div class="card">
   <h3>Pitch raise</h3>
-  <label class="f"><span>Overpull in the middle section (% of how flat)<b id="opv"></b></span><input type="range" id="op" min="0" max="45" step="1"></label>
+  <label class="f"><span>Overpull in the middle (% of how flat)<b id="opv"></b></span><input type="range" id="op" min="0" max="45" step="1"></label>
   <label class="f"><span>Safety cap (most overpull on any note, cents)<b id="opmv"></b></span><input type="range" id="opMax" min="5" max="30" step="1"></label>
   <div class="fig" id="opF" style="height:110px"><canvas id="opC"></canvas></div>
-  <p class="small">Overpull = flatness × section percentage, using a weighted average of your last 7 readings (newest counts most) so one noisy reading can't throw it off. Bass is lower, the low tenor and the section above the strut are higher on uprights, and the top octave tapers. The cap is lower above C6 where strings break more easily.</p>
+  <p class="small">Less in the bass, more in the low tenor and above the strut on uprights, tapering at the top. Based on your last 7 readings so one bad one can't throw it off; capped lower above C6 where strings break more easily.</p>
   <button id="prReset">Clear pitch-raise readings</button>
  </div>
  <div class="card">
-  <label class="f"><span>Tuning order for ‹ › and Auto next</span><select id="order"><option value="break">Tenor break up to C8, then break down to A0</option><option value="mid">Temperament octave F3–F4, then up, then down</option><option value="chrom">A0 up to C8</option><option value="down">C8 down to A0</option></select></label>
-  <div class="grid2">
+  <h3>While tuning</h3>
+  <label class="f"><span>Order for ‹ › and Next</span><select id="order"><option value="break">Tenor break up to C8, then break down to A0</option><option value="mid">Temperament octave F3–F4, then up, then down</option><option value="chrom">A0 up to C8</option><option value="down">C8 down to A0</option></select></label>
+  <label class="f"><span>In-tune window (± cents)<b id="tolv"></b></span><input type="range" id="tol" min="0.3" max="3" step="0.1"></label>
+  <label class="f"><span>Display: fast (rough tuning) ↔ steady (fine tuning)<b id="respv"></b></span><input type="range" id="resp" min="0" max="1" step="0.05"></label>
+  <label class="f"><span>Next: hold in tune for (s)<b id="advv"></b></span><input type="range" id="advT" min="0.5" max="3" step="0.1"></label>
+ </div>
+ <details class="adv">
+  <summary>More settings (calibration, microphone, troubleshooting)</summary>
+  <div class="card">
+   <h3>Calibrate this phone</h3>
+   <p class="small">Phone clocks can be off by a cent or two. Play a trusted reference (tuning fork, calibrated tone generator) and Overtone corrects for it.</p>
+   <div class="grid2"><label class="f"><span>Reference (Hz)</span><input type="number" id="calRef" value="440" step="0.01"></label>
+    <div><button id="calBtn" style="width:100%;margin-top:22px">Calibrate (3 s)</button></div></div>
+   <div class="row small"><span id="calTxt">Correction: 0.00 cents</span><button id="calReset" style="flex:0 0 auto">Reset</button></div>
+  </div>
+  <div class="card">
+   <label class="f"><span>Mic sensitivity (higher hears quieter notes)<b id="sensv"></b></span><input type="range" id="sens" min="0" max="30" step="1"></label>
    <label class="f"><span>Mute pattern reminder</span><select id="mute"><option value="none">Off</option><option value="ltr">Left to right (easiest)</option><option value="leap">Leapfrog (faster)</option><option value="strip">Strip mute (center strings first)</option></select></label>
   </div>
-  <label class="f"><span>Auto next: hold in tune for (s)<b id="advv"></b></span><input type="range" id="advT" min="0.5" max="3" step="0.1"></label>
-  <label class="f"><span>In-tune window (± cents)<b id="tolv"></b></span><input type="range" id="tol" min="0.3" max="3" step="0.1"></label>
-  <label class="f"><span>Mic sensitivity (higher hears quieter notes)<b id="sensv"></b></span><input type="range" id="sens" min="0" max="30" step="1"></label>
-  <label class="f"><span>Display response (left: fast for rough tuning, right: steady for fine tuning)<b id="respv"></b></span><input type="range" id="resp" min="0" max="1" step="0.05"></label>
- </div>
- <div class="card">
-  <h3>Send a sample (helps fix accuracy problems)</h3>
-  <p class="small">If a note reads wrong or jumps around, play it, then tap this within a few seconds. It saves the last 5 seconds of sound as a WAV file named with the note and the reading, so the problem can be looked at exactly. Nothing is sent anywhere.</p>
-  <button id="recBtn">Save last 5 seconds</button>
-  <p class="small" id="diagTxt"></p>
- </div>
- <div class="card small">Overtone version <b>__VERSION__</b>. Screen stays awake while the mic is on (where the browser allows it). Everything is stored on this device only.</div>
+  <div class="card">
+   <h3>Send a sample (helps fix accuracy problems)</h3>
+   <p class="small">If a note reads wrong or jumps around, play it, then tap this within a few seconds. It saves the last 5 seconds of sound as a WAV file named with the note and the reading. Nothing is sent anywhere.</p>
+   <button id="recBtn">Save last 5 seconds</button>
+   <p class="small" id="diagTxt"></p>
+  </div>
+ </details>
+ <div class="card small" style="margin-top:12px">Overtone version <b>__VERSION__</b>. Screen stays awake while the mic is on. Everything is stored on this device only.</div>
 </section>
 
 <!-- PIANOS -->
@@ -421,6 +445,16 @@ header .pn{margin-left:4px}
  <div class="strobe"><canvas id="fsC"></canvas><div class="readout"><div class="cents idle" id="fsCents">—</div></div></div>
  <div class="hint" id="fsHint">Tap anywhere to exit</div>
 </div>
+<div class="welcome" id="welcome" style="display:none"><div class="card">
+ <h2 style="margin-top:0">Welcome to Overtone</h2>
+ <ol>
+  <li><b>Pick the piano.</b> Tap the piano name at the top (or the Clients tab) to choose a saved piano or add a new one, and pick its size.</li>
+  <li><b>Tap Start mic</b> and allow the microphone.</li>
+  <li><b>Play a note.</b> Overtone finds it by itself. Turn the pin until the rings stand still and the number turns green.</li>
+ </ol>
+ <p class="small">For the best curve, take a minute on the Measure tab first. The Guide tab has the full routine.</p>
+ <button class="primary" id="wOk" style="width:100%">Got it</button>
+</div></div>
 <div class="toast" id="toast"></div>
 <a id="dl" style="display:none"></a>
 
@@ -468,6 +502,7 @@ const dev=f=>f*Math.pow(2,st.calC/1200);
 // ---- UI helpers ----
 function toast(t){const e=$('toast');e.textContent=t;e.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('show'),1800);}
 function banner(t){const b=$('banner');if(!t){b.classList.add('hide');return;}b.textContent=t;b.classList.remove('hide');}
+function fmtC(v){return Math.abs(v)<0.05?'0.0¢':(v>0?'+':'−')+Math.abs(v).toFixed(1)+'¢';}
 function nameHTML(k){const n=keyName(k);const o=n.match(/\d+$/)[0];return n.slice(0,-o.length)+'<sub>'+o+'</sub>';}
 function fitCanvas(c){const r=c.getBoundingClientRect(),d=window.devicePixelRatio||1;const w=Math.max(1,Math.round(r.width*d)),h=Math.max(1,Math.round(r.height*d));if(c.width!==w||c.height!==h){c.width=w;c.height=h;}const x=c.getContext('2d');x.setTransform(d,0,0,d,0,0);return {x,w:r.width,h:r.height};}
 const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
@@ -497,7 +532,7 @@ function setKey(k){if(k===cur)return;cur=k;
 function updateNote(){
   $('noteName').innerHTML=nameHTML(cur);
   const pr=raise[cur];
-  $('noteMeta').textContent=(st.curveMode==='locked'?'Locked · ':'')+(st.a4!==440?'A4 = '+st.a4+' · ':'')+'Key '+cur+' · '+tF1[cur].toFixed(2)+' Hz · stretch '+(tOff[cur]>=0?'+':'')+tOff[cur].toFixed(1)+'¢';
+  $('noteMeta').textContent=(st.curveMode==='locked'?'Locked · ':'')+(st.a4!==440?'A4 = '+st.a4+' · ':'')+'Key '+cur+' · '+tF1[cur].toFixed(2)+' Hz · stretch '+fmtC(tOff[cur]);
   $('mNote').textContent=keyName(cur);
   $('muteTxt').textContent=muteText(cur);
   const nd=st.nudge[cur]||0;$('nudgeTxt').textContent='Target nudge '+(nd>0?'+':'')+nd.toFixed(1)+'¢ on '+keyName(cur);
@@ -516,7 +551,7 @@ document.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;if(
 (function(){let h='';for(let k=1;k<=88;k++)h+='<button data-k="'+k+'">'+keyName(k)+'</button>';$('keys').innerHTML=h;})();
 let pickCb=null;
 function openPicker(cb){pickCb=cb;$('keyModal').classList.add('show');const b=$('keys').querySelector('[data-k="'+cur+'"]');b&&b.scrollIntoView({block:'center'});}
-$('noteBox').onclick=()=>openPicker(k=>setKey(k));$('noteBox').onkeydown=e=>{if(e.key==='Enter')openPicker(k=>setKey(k));};
+$('noteBox').onclick=()=>{if(!running){startMic();return;}openPicker(k=>setKey(k));};$('noteBox').onkeydown=e=>{if(e.key==='Enter')openPicker(k=>setKey(k));};
 $('keys').onclick=e=>{const b=e.target.closest('button');if(!b)return;$('keyModal').classList.remove('show');pickCb&&pickCb(+b.dataset.k);};
 $('kClose').onclick=()=>$('keyModal').classList.remove('show');
 $('keyModal').onclick=e=>{if(e.target.id==='keyModal')$('keyModal').classList.remove('show');};
@@ -669,7 +704,7 @@ function analyse(){
   const ok=Math.abs(shown)<=st.tol;ce.className='cents '+(ok?'ok':'off');
   const fc=$('fsCents');fc.textContent=ce.textContent;fc.className=ce.className;
   $('hintTxt').textContent=(ok?'In tune':(shown<0?'Flat · tighten':'Sharp · loosen'));
-  $('noteMeta').textContent=avgNote?'A'+avgNote.slice(4)+' · strike again':(st.a4!==440?'A4 = '+st.a4+' · ':'')+'Key '+cur+' · '+tF1[cur].toFixed(2)+' Hz · stretch '+(tOff[cur]>=0?'+':'')+tOff[cur].toFixed(1)+'¢';
+  $('noteMeta').textContent=avgNote?'A'+avgNote.slice(4)+' · strike again':(st.a4!==440?'A4 = '+st.a4+' · ':'')+'Key '+cur+' · '+tF1[cur].toFixed(2)+' Hz · stretch '+fmtC(tOff[cur]);
   renderChips(m);
   if(autoAdv&&ok){if(!inTuneSince)inTuneSince=now;else if(now-inTuneSince>st.advT*1000){inTuneSince=0;step(1);toast('Next: '+keyName(cur));}}
   else inTuneSince=0;
@@ -729,7 +764,7 @@ document.querySelectorAll('.learnBtn').forEach(b=>b.onclick=()=>{const n=mergeLe
 // ---- measurement ----
 function gotoNextSample(force){const k=sampleKeys().find(k=>!st.measured[k]);if(k&&(force||!st.measured[cur]))setKey(k);}
 function measureStep(S,f1,snr){
-  if(st.measured[cur]&&mVals.length===0){$('mStatus').textContent=keyName(cur)+' measured (B = '+st.measured[cur].toExponential(2)+'). Play the next note.';return;}
+  if(st.measured[cur]&&mVals.length===0&&remeasure!==cur){$('mStatus').textContent=keyName(cur)+' is done ✓ Play the next note, or tap it to measure again.';return;}
   const g=st.evals[cur]||0;
   const r=measureB(S,f1*Math.pow(2,g/1200),Bs[cur],snr);
   if(!r){$('mStatus').textContent='Listening to '+keyName(cur)+'… play it firmly';return;}
@@ -737,18 +772,19 @@ function measureStep(S,f1,snr){
   mVals.push(r.B);$('mBar').style.width=Math.min(100,mVals.length/6*100)+'%';
   $('mStatus').textContent='Reading '+keyName(cur)+': '+r.found.length+' overtones found';
   if(mVals.length>=6){const s=mVals.slice().sort((a,b)=>a-b);const B=s[Math.floor(s.length/2)];
-    st.measured[cur]=B;mVals=[];$('mBar').style.width='0';toast(keyName(cur)+' measured');recompute();renderSamples();persist();
+    st.measured[cur]=B;mVals=[];remeasure=null;$('mBar').style.width='0';toast(keyName(cur)+' measured');recompute();renderSamples();persist();
     const nk=sampleKeys().find(k=>!st.measured[k]);
     if(nk){setKey(nk);$('mStatus').textContent='Now play '+keyName(nk);}else $('mStatus').textContent='All sample notes measured. Your curve is ready.';}
 }
+let remeasure=null;
 function renderSamples(){
-  const keys=[...new Set([...sampleKeys(),...Object.keys(st.measured).map(Number)])].sort((a,b)=>a-b);const bad=outliers(st.measured,breaks());
-  $('samples').innerHTML=keys.map(k=>'<button data-k="'+k+'" class="'+(st.measured[k]?'done ':'')+(bad.includes(k)?'bad ':'')+(k===cur?'cur':'')+'">'+keyName(k)+'<small>'+(bad.includes(k)?'check: remeasure':st.measured[k]?'B '+st.measured[k].toExponential(1):'not yet')+'</small></button>').join('');
+  const sk=sampleKeys(),keys=[...new Set([...sk,...Object.keys(st.measured).map(Number)])].sort((a,b)=>a-b);const bad=outliers(st.measured,breaks());
+  $('samples').innerHTML=keys.map(k=>'<button data-k="'+k+'" class="'+(st.measured[k]?'done ':'')+(bad.includes(k)?'bad ':'')+(k===cur?'cur':'')+'">'+keyName(k)+'<small>'+(k===remeasure?'listening…':bad.includes(k)?'measure again':st.measured[k]?'✓ done':'to do')+'</small></button>').join('');
+  const done=sk.filter(k=>st.measured[k]).length;if($('mProg'))$('mProg').textContent=done+' of '+sk.length+' sample notes measured'+(done===sk.length?' · curve ready':'');
 }
 $('samples').onclick=e=>{const b=e.target.closest('button');if(!b)return;const k=+b.dataset.k;
-  if(st.measured[k]&&cur===k){delete st.measured[k];recompute();persist();toast(keyName(k)+' cleared – play it again');}
-  setKey(k);mVals=[];renderSamples();};
-$('mAddCur').onclick=()=>openPicker(k=>{setKey(k);mVals=[];if(st.measured[k]){delete st.measured[k];recompute();}renderSamples();});
+  setKey(k);mVals=[];remeasure=st.measured[k]?k:null;$('mStatus').textContent=(remeasure?'Measuring '+keyName(k)+' again':'Now play '+keyName(k))+': play it firmly';renderSamples();};
+$('mAddCur').onclick=()=>openPicker(k=>{setKey(k);mVals=[];remeasure=st.measured[k]?k:null;renderSamples();});
 $('mClear').onclick=()=>{if($('mClear').dataset.arm){st.measured={};recompute();persist();renderSamples();$('mClear').textContent='Clear measurements';delete $('mClear').dataset.arm;toast('Measurements cleared');}
   else{$('mClear').dataset.arm=1;$('mClear').textContent='Tap again to clear';setTimeout(()=>{delete $('mClear').dataset.arm;$('mClear').textContent='Clear measurements';},3000);}};
 
@@ -771,6 +807,7 @@ $('recBtn').onclick=()=>{if(!running||!ring){toast('Start the mic and play the n
   a.download='overtone-'+keyName(cur).replace('♯','s')+'-'+(shown==null?'none':(shown>=0?'p':'m')+Math.abs(shown).toFixed(1))+'c-'+st.type+'.wav';a.click();toast('Saved '+a.download);};
 $('calReset').onclick=()=>{st.calC=0;persist();$('calTxt').textContent='Correction: 0.00 cents';};
 
+document.querySelectorAll('details.adv').forEach(d=>d.addEventListener('toggle',()=>{if(!d.open)return;setTimeout(()=>{drawB();drawPS();drawDev();},30);}));
 // ---- swipeable chart deck ----
 const slides=[...document.querySelectorAll('#deck .slide')];
 $('dots').innerHTML=slides.map((s,i)=>'<button data-i="'+i+'">'+s.dataset.name+'</button>').join('');
@@ -905,7 +942,8 @@ const segCurve=segInit('curveMode','curveMode','c',()=>{
   else{st.lockCurve=null;mergeLearned();renderLearn();toast('Curve unlocked: it will keep adjusting');}
   lockUI();recompute();persist();});
 const segDev=segInit('devUnit','devUnit','u',()=>drawDev());
-$('clrEval').onclick=()=>{st.evals={};persist();};
+$('clrEval').onclick=()=>{const b=$('clrEval');if(!b.dataset.arm){b.dataset.arm=1;b.textContent='Sure?';setTimeout(()=>{delete b.dataset.arm;b.textContent='Clear';},3000);return;}
+  delete b.dataset.arm;b.textContent='Clear';st.evals={};persist();drawMap();toast('Readings cleared');};
 function chart(c,ys,opt){ // generic key chart
   const {x,w,h}=fitCanvas(c);x.clearRect(0,0,w,h);const L=36,B=18,T=8;const W=w-L-6,H=h-B-T;
   const X=k=>L+(k-1)/87*W,Y=v=>T+(1-(v-opt.min)/(opt.max-opt.min))*H;
@@ -1087,6 +1125,8 @@ function showLast(){const v=st.visits&&st.visits[0];const t=$('tuneBanner'),l=$(
   const txt=v?'Last tuned '+v.date+(v.found!=null?' · was '+(v.found>=0?'+':'')+v.found+'¢':'')+(v.notes?' · '+v.notes:''):'';
   const pn=st.notes?' Piano notes: '+st.notes:'';
   [t,l].forEach(e=>{if(!v&&!st.notes){e.classList.add('hide');return;}e.textContent=(e===t?'ⓘ ':'')+label()+'. '+(txt||'')+pn;e.classList.remove('hide');});}
+$('pn').onclick=()=>document.querySelector('nav button[data-v=pianos]').click();
+$('pn').title='Open Clients';
 $('tuneBanner').onclick=()=>{const t=$('tuneBanner');if(t.dataset.open){t.classList.add('hide');delete t.dataset.open;t.style.whiteSpace='';}else{t.dataset.open=1;t.style.whiteSpace='normal';}};
 function savePiano(quiet){const L=lib();
   for(const k in L){if(k!==st.pid&&L[k].pid===st.pid)delete L[k];} // migrate name-keyed saves
@@ -1136,6 +1176,9 @@ if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostnam
 (function(){const n=Object.keys(lib()).length;let last=0;try{last=+localStorage.getItem(LS+'.backup')||0;}catch(e){}
   if(n>=3&&Date.now()-last>30*864e5)setTimeout(()=>banner('Reminder: '+n+' pianos are saved only on this phone. Back them up on the Clients tab (Download all).'),1500);})();
 {let sl=null;try{sl=localStorage.getItem(LS+'.slide');}catch(e){}setTimeout(()=>{goSlide(sl||'Piano',true);markDots();},50);}
+{let seen=false;try{seen=!!localStorage.getItem(LS+'.welcomed');}catch(e){}
+  if(!seen&&!Object.keys(lib()).length)$('welcome').style.display='flex';
+  $('wOk').onclick=()=>{$('welcome').style.display='none';try{localStorage.setItem(LS+'.welcomed','1');}catch(e){}};}
 requestAnimationFrame(frame);
 window.addEventListener('resize',()=>{drawCurve();drawB();drawDev();drawOp();drawPS();});
 if(location.protocol==='file:')banner('Opened as a local file: the microphone may be blocked. Host it at an https address (see the Guide) for the full app.');

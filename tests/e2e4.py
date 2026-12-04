@@ -7,7 +7,8 @@ async def main():
         b=await p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream','--use-file-for-fake-audio-capture=/home/claude/overtone/test.wav','--autoplay-policy=no-user-gesture-required'])
         pg=await b.new_page(viewport={'width':390,'height':844},device_scale_factor=2)
         errs=[];pg.on('pageerror',lambda e:errs.append(str(e)))
-        await pg.goto('http://localhost:8768/index.html')
+        await pg.goto('http://localhost:8768/index.html');await asyncio.sleep(0.4)
+        if await pg.is_visible('#wOk'): await pg.click('#wOk')
         # setup structure
         await pg.click('nav button[data-v=setup]')
         await pg.select_option('#brk','28');await pg.select_option('#plain','32');await pg.select_option('.strut[data-i="0"]','61')
